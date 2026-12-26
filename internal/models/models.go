@@ -1,8 +1,11 @@
 package models
 
 import (
-	"log/slog"
+	"context"
+	"fmt"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -89,35 +92,48 @@ var RunnerModels = map[string][]string{
 }
 
 func IsValidModelForRunner(runner, model string) bool {
-	models, ok := RunnerModels[runner]
-	if !ok {
-		return false
+	if runner == RunnerOpenCode {
+		// Any provider/model may be configured in opencode.json; empty means OpenCode's own default.
+		return model == "" || strings.Contains(model, "/")
 	}
-	for _, m := range models {
-		if m == model {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(RunnerModels[runner], model)
 }
 
-func DiscoverOpenCodeModels() {
-	out, err := exec.Command("opencode", "models").Output()
+// DefaultModel is empty for runners that pick their own model.
+func DefaultModel(runner string) string {
+	if m := RunnerModels[runner]; len(m) > 0 {
+		return m[0]
+	}
+	return ""
+}
+
+// DiscoverOpenCodeModels lists built-in and custom models known to the opencode CLI.
+func DiscoverOpenCodeModels(ctx context.Context) ([]string, error) {
+	out, err := exec.CommandContext(ctx, "opencode", "models").Output()
 	if err != nil {
-		slog.Debug("opencode models discovery failed, dropdown will be empty", "error", err)
-		return
+		return nil, fmt.Errorf("opencode models: %w", err)
 	}
-	var discovered []string
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" {
-			discovered = append(discovered, line)
+	return strings.Fields(string(out)), nil
+}
+
+// ParseFrequency parses durations such as 30s, 45m, 6h and 3d.
+func ParseFrequency(freq string) (time.Duration, error) {
+	var d time.Duration
+	var err error
+	if days, ok := strings.CutSuffix(freq, "d"); ok {
+		var n int
+		n, err = strconv.Atoi(days)
+		if n > 36500 {
+			err = fmt.Errorf("too long")
 		}
+		d = time.Duration(n) * 24 * time.Hour
+	} else {
+		d, err = time.ParseDuration(freq)
 	}
-	if len(discovered) > 0 {
-		RunnerModels[RunnerOpenCode] = discovered
-		slog.Info("discovered opencode models", "count", len(discovered))
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("invalid frequency %q: use a value like 30s, 45m, 6h or 3d", freq)
 	}
+	return d, nil
 }
 
 // WorkBlock statuses

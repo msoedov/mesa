@@ -382,6 +382,25 @@ func TestBuildTaskPrompt(t *testing.T) {
 	}
 }
 
+func TestBuildTaskPromptReviewer(t *testing.T) {
+	d := testDB(t)
+	s := New(d, 9001)
+	eng := &models.Agent{ID: "eng", ArchetypeSlug: "backend"}
+	issue := &models.Issue{Key: "SO-1", AssigneeAgentID: &eng.ID}
+	for _, tt := range []struct {
+		agent *models.Agent
+		want  bool
+	}{
+		{&models.Agent{ID: "qa", ArchetypeSlug: "qa"}, true},
+		{eng, false},
+		{&models.Agent{ID: "ceo", ArchetypeSlug: "ceo"}, false},
+	} {
+		if got := strings.Contains(s.buildTaskPrompt(tt.agent, issue), "You are the REVIEWER"); got != tt.want {
+			t.Errorf("%s: reviewer prompt = %v, want %v", tt.agent.ID, got, tt.want)
+		}
+	}
+}
+
 func TestBuildTaskPromptCEO(t *testing.T) {
 	d := testDB(t)
 	s := New(d, 9001)
@@ -624,7 +643,7 @@ func TestCodexDispatch(t *testing.T) {
 	}
 }
 
-// TestCodexEnvVars verifies OPENAI_API_KEY and CODEX_SYSTEM_PROMPT are injected.
+// TestCodexEnvVars verifies OPENAI_API_KEY and the archetype are injected.
 func TestCodexEnvVars(t *testing.T) {
 	d := testDB(t)
 	archetypeDir := t.TempDir()
@@ -654,8 +673,8 @@ func TestCodexEnvVars(t *testing.T) {
 	if !strings.Contains(out, "OPENAI_API_KEY=sk-test-openai") {
 		t.Errorf("expected OPENAI_API_KEY in env, got: %s", out)
 	}
-	if !strings.Contains(out, "CODEX_SYSTEM_PROMPT=system instructions") {
-		t.Errorf("expected CODEX_SYSTEM_PROMPT in env, got: %s", out)
+	if !strings.Contains(out, `developer_instructions="system instructions"`) {
+		t.Errorf("expected developer_instructions in args, got: %s", out)
 	}
 }
 

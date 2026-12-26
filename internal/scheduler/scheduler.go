@@ -500,6 +500,10 @@ func (s *Scheduler) execCodex(ctx context.Context, agent *models.Agent, apiKey, 
 	if agent.Model != "" && agent.Model != "default" {
 		args = append(args, "--model", agent.Model, "-c", `model_reasoning_effort="medium"`)
 	}
+	if data, err := archetypes.Read(agent.ArchetypeSlug); err == nil {
+		quoted, _ := json.Marshal(string(data)) // JSON strings are valid TOML strings
+		args = append(args, "-c", "developer_instructions="+string(quoted))
+	}
 	args = append(args, prompt)
 
 	cmd := exec.CommandContext(ctx, "codex", args...)
@@ -516,11 +520,6 @@ func (s *Scheduler) execCodex(ctx context.Context, agent *models.Agent, apiKey, 
 		if val := os.Getenv(agent.ApiKeyEnv); val != "" {
 			env = append(env, fmt.Sprintf("OPENAI_API_KEY=%s", val))
 		}
-	}
-
-	// Codex system prompt via env
-	if data, err := archetypes.Read(agent.ArchetypeSlug); err == nil {
-		env = append(env, fmt.Sprintf("CODEX_SYSTEM_PROMPT=%s", string(data)))
 	}
 
 	cmd.Env = env
@@ -630,6 +629,8 @@ func (s *Scheduler) buildTaskPrompt(agent *models.Agent, issue *models.Issue) st
 		apiRef = s.buildCEOAPIRef()
 		rules = ceoRules
 		wbContext = s.buildWorkBlockContext()
+	} else if issue.AssigneeAgentID != nil && *issue.AssigneeAgentID != agent.ID {
+		rules = reviewerRules
 	}
 
 	return fmt.Sprintf(`ISSUE: %s
@@ -819,9 +820,7 @@ func (s *Scheduler) RunAudit(maxBlocks, maxIssues int, focus, runner, model stri
 			ar.Model = auditor.Model
 		} else {
 			// Pick first valid model for the runner
-			if m, ok := models.RunnerModels[ar.Runner]; ok && len(m) > 0 {
-				ar.Model = m[0]
-			}
+			ar.Model = models.DefaultModel(ar.Runner)
 		}
 	}
 
@@ -1079,6 +1078,15 @@ func (s *Scheduler) runHeartbeats() {
 	}
 }
 
+const reviewerRules = `RULES:
+- You are the REVIEWER of this issue. Another agent did the work in this directory. Do NOT checkout or redo it.
+- You are fully autonomous. Do NOT ask questions interactively. Do NOT wait for human input.
+- Always finish by updating the issue via PATCH with your verdict in "comment":
+  - Work passes: {"status":"done"}. This hands the issue to the next reviewer, even if it is already "done".
+  - Changes needed: {"status":"in_progress"} with what to fix. This wakes the assignee.
+  - Cannot be verified: {"status":"blocked"} with the reason.
+- If the issue says no PR is needed, review the working tree and do not require one.`
+
 const workerRules = `RULES:
 - You are fully autonomous. Do NOT ask questions interactively. Do NOT wait for human input.
 - If you have a question or need clarification, post it as a comment on the ticket and mark the issue "blocked".
@@ -1115,7 +1123,8 @@ const ceoRules = `RULES:
 - You are fully autonomous. Do NOT ask questions interactively.
 - Do NOT do implementation work yourself. Always delegate by creating sub-issues with assignee_slug and parent_issue_key.
 - Break complex tasks into clear sub-issues with acceptance criteria.
-- After delegating, mark the parent as "in_progress" and comment your plan.
+- After delegating, mark the parent as "in_progress", comment your plan, and end the run. Do NOT wait or poll: you are started again when a sub-issue is ready for review.
+- When a sub-issue passes your review and all its siblings are done, mark the parent "done".
 - When reviewing completed work: approve, request changes via comment, or reassign.
 - If blocked, post a comment and mark "blocked".
 - If there is an active work block, focus your work on its goal. Assign relevant issues to the block.
@@ -1361,23 +1370,6 @@ func (s *Scheduler) StartCronLoop() {
 	}()
 }
 
-func parseCronFrequency(freq string) time.Duration {
-	switch freq {
-	case "1m":
-		return 1 * time.Minute
-	case "20m":
-		return 20 * time.Minute
-	case "1h":
-		return 1 * time.Hour
-	case "2h":
-		return 2 * time.Hour
-	case "1d":
-		return 24 * time.Hour
-	default:
-		return 1 * time.Hour
-	}
-}
-
 func (s *Scheduler) runCronJobs() {
 	jobs, err := s.db.ListCronJobs()
 	if err != nil {
@@ -1391,7 +1383,11 @@ func (s *Scheduler) runCronJobs() {
 			continue
 		}
 
-		interval := parseCronFrequency(job.Frequency)
+		interval, err := models.ParseFrequency(job.Frequency)
+		if err != nil {
+			slog.Error("scheduler: skipping cron job", "cron_id", job.ID, "error", err)
+			continue
+		}
 		if job.LastRunAt != nil && now.Sub(*job.LastRunAt) < interval {
 			continue
 		}

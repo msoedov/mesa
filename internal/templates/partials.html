@@ -108,16 +108,15 @@
                 {val: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro'}
             ];
         } else if (runner === 'opencode') {
-            models = [
-                {val: 'github-copilot/claude-opus-4.6', label: 'github-copilot / claude-opus-4.6'},
-                {val: 'github-copilot/claude-sonnet-4.5', label: 'github-copilot / claude-sonnet-4.5'},
-                {val: 'github-copilot/gpt-5.4', label: 'github-copilot / gpt-5.4'},
-                {val: 'anthropic/claude-sonnet-4-5', label: 'anthropic / claude-sonnet-4-5'},
-                {val: 'anthropic/claude-opus-4', label: 'anthropic / claude-opus-4'},
-                {val: 'openai/gpt-4o', label: 'openai / gpt-4o'},
-                {val: 'google/gemini-2.5-pro', label: 'google / gemini-2.5-pro'},
-                {val: 'openrouter/auto', label: 'openrouter / auto'}
-            ];
+            models = [{val: '', label: 'OpenCode default'}];
+            if (currentModel && modelSelect.dataset.runner === 'opencode') {
+                models.push({val: currentModel, label: currentModel});
+            }
+            fetch('/runners/opencode/models').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(found => {
+                if (runnerEl.value !== 'opencode') return;
+                const known = new Set([...modelSelect.options].map(o => o.value));
+                found.filter(m => !known.has(m)).forEach(m => modelSelect.add(new Option(m, m)));
+            }).catch(err => console.warn('OpenCode model discovery failed', err));
         }
 
         models.forEach(m => {

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -793,9 +794,7 @@ func (u *UI) createAgentUI(w http.ResponseWriter, r *http.Request) {
 		agent.Runner = models.RunnerClaudeCode
 	}
 	if agent.Model == "" {
-		if m, ok := models.RunnerModels[agent.Runner]; ok && len(m) > 0 {
-			agent.Model = m[0]
-		}
+		agent.Model = models.DefaultModel(agent.Runner)
 	}
 	if !models.IsValidModelForRunner(agent.Runner, agent.Model) {
 		http.Error(w, fmt.Sprintf("invalid model %q for runner %q", agent.Model, agent.Runner), http.StatusBadRequest)
@@ -859,9 +858,11 @@ func (u *UI) AgentDetail(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		budget = &models.BudgetPolicy{}
 	}
+	agents, _ := u.db.ListAgents()
 
 	u.render(w, "agent_detail", map[string]any{
 		"Budget":          budget,
+		"Agents":          agents,
 		"Agent":           agent,
 		"Runs":            runs,
 		"Issues":          issues,
@@ -892,6 +893,23 @@ func (u *UI) updateAgentUI(w http.ResponseWriter, r *http.Request, slug string) 
 	}
 	if rn := r.FormValue("runner"); rn != "" {
 		agent.Runner = rn
+	}
+	if agent.Runner == models.RunnerOpenCode && r.Form.Has("model") {
+		agent.Model = r.FormValue("model")
+	}
+	if r.Form.Has("review_agent_id") {
+		id := r.FormValue("review_agent_id")
+		if id == agent.ID {
+			http.Error(w, "an agent cannot review itself", http.StatusBadRequest)
+			return
+		}
+		if id != "" {
+			if _, err := u.db.GetAgent(id); err != nil {
+				http.Error(w, "reviewer not found", http.StatusBadRequest)
+				return
+			}
+		}
+		agent.ReviewAgentID = ptrStrOrNil(id)
 	}
 	if !models.IsValidModelForRunner(agent.Runner, agent.Model) {
 		http.Error(w, fmt.Sprintf("invalid model %q for runner %q", agent.Model, agent.Runner), http.StatusBadRequest)
@@ -938,6 +956,17 @@ func (u *UI) updateAgentUI(w http.ResponseWriter, r *http.Request, slug string) 
 	u.sse.Broadcast("agent_updated", string(agentData))
 
 	http.Redirect(w, r, "/agents/"+slug, http.StatusSeeOther)
+}
+
+func (u *UI) OpenCodeModels(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	found, err := models.DiscoverOpenCodeModels(ctx)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	jsonOK(w, found)
 }
 
 func (u *UI) AgentHeartbeat(w http.ResponseWriter, r *http.Request) {
@@ -1668,9 +1697,9 @@ func (u *UI) createCronUI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	validFreqs := map[string]bool{"1m": true, "20m": true, "1h": true, "2h": true, "1d": true}
-	if !validFreqs[frequency] {
-		frequency = "1h"
+	if _, err := models.ParseFrequency(frequency); err != nil {
+		http.Redirect(w, r, "/crons?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		return
 	}
 
 	cron := &models.CronJob{
@@ -1709,6 +1738,10 @@ func (u *UI) CronAction(w http.ResponseWriter, r *http.Request) {
 			cron.Task = task
 		}
 		if freq := r.FormValue("frequency"); freq != "" {
+			if _, err := models.ParseFrequency(freq); err != nil {
+				http.Redirect(w, r, "/crons?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+				return
+			}
 			cron.Frequency = freq
 		}
 		u.db.UpdateCronJob(cron)

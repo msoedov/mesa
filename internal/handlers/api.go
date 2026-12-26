@@ -214,8 +214,8 @@ func (a *API) UpdateIssue(w http.ResponseWriter, r *http.Request) {
 
 	agent := agentFromContext(r.Context())
 
-	// Ownership check: only the assignee (or CEO) may update an issue
-	if agent.ArchetypeSlug != "ceo" && (issue.AssigneeAgentID == nil || *issue.AssigneeAgentID != agent.ID) {
+	// Ownership check: only the assignee, its reviewer or the CEO may update an issue
+	if !a.canUpdateIssue(agent, issue) {
 		jsonError(w, "forbidden: issue not assigned to you", http.StatusForbidden)
 		return
 	}
@@ -449,7 +449,7 @@ func (a *API) CreateComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if agent.ArchetypeSlug != "ceo" && (issue.AssigneeAgentID == nil || *issue.AssigneeAgentID != agent.ID) {
+	if !a.canUpdateIssue(agent, issue) {
 		jsonError(w, "forbidden: issue not assigned to you", http.StatusForbidden)
 		return
 	}
@@ -1084,9 +1084,23 @@ func (a *API) ResolveApproval(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]string{"status": body.Status})
 }
 
+func (a *API) canUpdateIssue(agent *models.Agent, issue *models.Issue) bool {
+	if agent.ArchetypeSlug == "ceo" {
+		return true
+	}
+	if issue.AssigneeAgentID == nil {
+		return false
+	}
+	if *issue.AssigneeAgentID == agent.ID {
+		return true
+	}
+	reviewer, err := a.db.GetReviewer(*issue.AssigneeAgentID)
+	return err == nil && reviewer.ID == agent.ID
+}
+
 func (a *API) wakeReviewerForIssue(agentID, issueKey string) {
 	reviewer, err := a.db.GetReviewer(agentID)
-	if err != nil {
+	if err != nil || reviewer.ID == agentID {
 		return
 	}
 	issue, err := a.db.GetIssue(issueKey)

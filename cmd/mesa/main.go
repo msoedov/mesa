@@ -151,8 +151,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	go models.DiscoverOpenCodeModels()
-
 	// SSE hub
 	sse := handlers.NewSSEHub()
 
@@ -171,10 +169,7 @@ func main() {
 
 	if modelProvided {
 		runner := resolveRunner(defaultModel)
-		model := "default"
-		if m, ok := models.RunnerModels[runner]; ok && len(m) > 0 {
-			model = m[0]
-		}
+		model := models.DefaultModel(runner)
 		sched.SetOverrideModel(runner, model)
 		slog.Warn("session override: all agents will use", "runner", runner, "model", model)
 	}
@@ -300,6 +295,7 @@ func main() {
 	mux.HandleFunc("POST /agents/{slug}", ui.AgentDetail)
 	mux.HandleFunc("POST /agents/{slug}/heartbeat", ui.AgentHeartbeat)
 	mux.HandleFunc("POST /agents/{slug}/assign", ui.AgentAssign)
+	mux.HandleFunc("GET /runners/opencode/models", ui.OpenCodeModels)
 	mux.HandleFunc("POST /scheduler/pause", ui.SchedulerPause)
 	mux.HandleFunc("POST /scheduler/resume", ui.SchedulerResume)
 	mux.HandleFunc("GET /work-blocks", ui.ListWorkBlocks)
@@ -524,6 +520,7 @@ func applyStartupTemplate(database *db.DB, templateName, defaultModel, teamTempl
 			DisableSlashCommands bool     `json:"disable_slash_commands"`
 			DisableSkills        bool     `json:"disable_skills"`
 			DisallowedTools      []string `json:"disallowed_tools"`
+			ReviewAgentSlug      string   `json:"review_agent_slug"`
 		} `json:"agents"`
 	}
 	if err := json.Unmarshal(data, &tmpl); err != nil {
@@ -546,9 +543,7 @@ func applyStartupTemplate(database *db.DB, templateName, defaultModel, teamTempl
 		}
 
 		if !models.IsValidModelForRunner(agentRunner, a.Model) {
-			if m, ok := models.RunnerModels[agentRunner]; ok && len(m) > 0 {
-				a.Model = m[0]
-			}
+			a.Model = models.DefaultModel(agentRunner)
 		}
 
 		agent := &models.Agent{
@@ -575,6 +570,26 @@ func applyStartupTemplate(database *db.DB, templateName, defaultModel, teamTempl
 			continue
 		}
 		slog.Info("created agent", "name", a.Name, "slug", a.Slug, "archetype", a.ArchetypeSlug, "model", a.Model)
+	}
+
+	// Reviewers may be listed after the agents they review.
+	for _, a := range tmpl.Agents {
+		if a.ReviewAgentSlug == "" {
+			continue
+		}
+		agent, err := database.GetAgentBySlug(a.Slug)
+		if err != nil {
+			continue
+		}
+		reviewer, err := database.GetAgentBySlug(a.ReviewAgentSlug)
+		if err != nil {
+			slog.Error("template reviewer not found", "agent", a.Slug, "reviewer", a.ReviewAgentSlug)
+			continue
+		}
+		agent.ReviewAgentID = &reviewer.ID
+		if err := database.UpdateAgent(agent); err != nil {
+			slog.Error("failed to set reviewer", "agent", a.Slug, "error", err)
+		}
 	}
 }
 

@@ -151,7 +151,14 @@
             </div>
             <div>
               <label class="text-[11px] text-ink3/50">Model</label>
-              <select id="edit-model" name="model" data-current="{{.Agent.Model}}" class="w-full bg-sf border border-bd rounded-md px-2.5 py-1.5 text-xs text-ink outline-none focus:ring-1 focus:ring-ac">
+              <select id="edit-model" name="model" data-current="{{.Agent.Model}}" data-runner="{{.Agent.Runner}}" class="w-full bg-sf border border-bd rounded-md px-2.5 py-1.5 text-xs text-ink outline-none focus:ring-1 focus:ring-ac">
+              </select>
+            </div>
+            <div>
+              <label class="text-[11px] text-ink3/50">Reviewer</label>
+              <select name="review_agent_id" class="w-full bg-sf border border-bd rounded-md px-2.5 py-1.5 text-xs text-ink outline-none focus:ring-1 focus:ring-ac">
+                <option value="">Default (manager or CEO)</option>
+                {{range .Agents}}{{if ne .ID $.Agent.ID}}<option value="{{.ID}}" {{if eq .ID (deref $.Agent.ReviewAgentID)}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}
               </select>
             </div>
             <div>

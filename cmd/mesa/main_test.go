@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/msoedov/mesa/internal/archetypes"
@@ -85,6 +86,35 @@ func TestSMMAndMediaTemplatesSeed(t *testing.T) {
 				if !archetypes.Exists(archetype) {
 					t.Fatalf("archetype %q not embedded", archetype)
 				}
+			}
+		})
+	}
+}
+
+func TestTemplateReviewers(t *testing.T) {
+	for _, tt := range []struct{ template, engineer string }{
+		{"startup", "founding-engineer"},
+		{"dev-team", "backend-engineer"},
+		{"agency", "fullstack-engineer"},
+		{"enterprise", "frontend-engineer"},
+	} {
+		t.Run(tt.template, func(t *testing.T) {
+			database, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { database.Close() })
+			applyStartupTemplate(database, tt.template, "opencode", "")
+			agent, err := database.GetAgentBySlug(tt.engineer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reviewer, err := database.GetReviewer(agent.ID)
+			if err != nil || reviewer.Slug != "qa-engineer" {
+				t.Errorf("reviewer = %+v, %v", reviewer, err)
+			}
+			if agent.Model != "" {
+				t.Errorf("opencode model = %q, want OpenCode default", agent.Model)
 			}
 		})
 	}

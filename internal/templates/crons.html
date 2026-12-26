@@ -29,13 +29,7 @@
           </div>
           <div>
             <label for="frequency" class="block text-[11px] font-medium text-ink3/50 uppercase tracking-wider mb-1.5">Frequency</label>
-            <select id="frequency" name="frequency" required class="w-full bg-sf border border-bd rounded-md px-3 py-2 text-sm text-ink outline-none focus:ring-1 focus:ring-ac focus:border-ac cursor-pointer">
-              <option value="1m">Every 1 minute</option>
-              <option value="20m">Every 20 minutes</option>
-              <option value="1h" selected>Every 1 hour</option>
-              <option value="2h">Every 2 hours</option>
-              <option value="1d">Every 1 day</option>
-            </select>
+            <input id="frequency" name="frequency" type="text" required value="1h" placeholder="e.g. 45m, 6h, 3d" title="A duration such as 45m, 6h or 3d. Jobs are checked once a minute." class="w-full bg-sf border border-bd rounded-md px-3 py-2 text-sm text-ink outline-none focus:ring-1 focus:ring-ac focus:border-ac">
           </div>
           <div class="flex items-end">
             <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-[13px] font-medium bg-ac text-ink hover:bg-ac-h active:scale-[0.97] transition-all">Create Cron</button>
@@ -142,13 +136,7 @@
           </div>
           <div>
             <label class="block text-[11px] font-medium text-ink3/50 uppercase tracking-wider mb-1.5">Frequency</label>
-            <select id="edit-frequency" name="frequency" required class="w-full bg-sf border border-bd rounded-md px-3 py-2 text-sm text-ink outline-none focus:ring-1 focus:ring-ac focus:border-ac cursor-pointer">
-              <option value="1m">Every 1 minute</option>
-              <option value="20m">Every 20 minutes</option>
-              <option value="1h">Every 1 hour</option>
-              <option value="2h">Every 2 hours</option>
-              <option value="1d">Every 1 day</option>
-            </select>
+            <input id="edit-frequency" name="frequency" type="text" required placeholder="e.g. 45m, 6h, 3d" title="A duration such as 45m, 6h or 3d. Jobs are checked once a minute." class="w-full bg-sf border border-bd rounded-md px-3 py-2 text-sm text-ink outline-none focus:ring-1 focus:ring-ac focus:border-ac">
           </div>
         </div>
       </div>
