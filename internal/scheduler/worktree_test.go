@@ -167,3 +167,146 @@ func TestRunnerOverrideKeepsMatchingModel(t *testing.T) {
 		})
 	}
 }
+
+func TestPruneWorktrees(t *testing.T) {
+	d := testDB(t)
+	s := New(d, 9001)
+	repo := testRepo(t)
+
+	addIssue(t, d, "SO-1", nil) // open (todo)
+	addIssue(t, d, "SO-2", nil)
+	addIssue(t, d, "SO-3", nil)
+	addIssue(t, d, "SO-4", nil)
+	// Mark SO-2,SO-3,SO-4 as done so they are eligible for prune by issue status.
+	for _, key := range []string{"SO-2", "SO-3", "SO-4"} {
+		iss, err := d.GetIssue(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		iss.Status = models.StatusDone
+		if err := d.UpdateIssue(iss); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	openPath, _, err := s.issueWorktree(repo, "SO-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanPath, _, err := s.issueWorktree(repo, "SO-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirtyPath, _, err := s.issueWorktree(repo, "SO-3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unmergedPath, _, err := s.issueWorktree(repo, "SO-4")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Make SO-3 dirty (untracked file).
+	if err := os.WriteFile(filepath.Join(dirtyPath, "scratch.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Make SO-4 have an unmerged commit.
+	if err := os.WriteFile(filepath.Join(unmergedPath, "sub", "a.txt"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(unmergedPath, "add", "."); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(unmergedPath, "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-qm", "unmerged"); err != nil {
+		t.Fatal(err)
+	}
+
+	home := os.Getenv("HOME")
+	issueOpen := func(key string) (bool, bool, error) {
+		iss, err := d.GetIssue(key)
+		if err != nil {
+			if err.Error() == "sql: no rows in result set" {
+				return false, false, nil
+			}
+			return false, false, err
+		}
+		switch iss.Status {
+		case models.StatusDone, models.StatusCancelled, models.StatusWontDo:
+			return false, true, nil
+		default:
+			return true, true, nil
+		}
+	}
+
+	infos, err := ScanWorktrees(home, issueOpen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(infos) != 4 {
+		t.Fatalf("got %d worktrees, want 4", len(infos))
+	}
+	byPath := map[string]WorktreeInfo{}
+	for _, info := range infos {
+		byPath[info.Path] = info
+	}
+	if !byPath[dirtyPath].Dirty {
+		t.Fatalf("expected dirty worktree to be reported dirty")
+	}
+	if byPath[cleanPath].Dirty {
+		t.Fatalf("expected clean worktree to be reported clean")
+	}
+	if !byPath[unmergedPath].Unmerged {
+		t.Fatalf("expected worktree with unmerged commit to be reported unmerged")
+	}
+
+	pruned, skipped, err := PruneWorktrees(home, issueOpen)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	prunedPaths := map[string]bool{}
+	for _, wt := range pruned {
+		prunedPaths[wt.Path] = true
+	}
+	skippedReasons := map[string]string{}
+	for _, wt := range skipped {
+		skippedReasons[wt.Path] = wt.Reason
+	}
+
+	if !prunedPaths[cleanPath] {
+		t.Fatalf("clean closed worktree was not pruned: skipped=%v", skippedReasons)
+	}
+	if _, err := os.Stat(cleanPath); !os.IsNotExist(err) {
+		t.Fatalf("clean worktree still exists, stat err=%v", err)
+	}
+
+	if prunedPaths[dirtyPath] {
+		t.Fatal("dirty worktree was pruned")
+	}
+	if skippedReasons[dirtyPath] == "" {
+		t.Fatal("dirty worktree missing skip reason")
+	}
+	if _, err := os.Stat(dirtyPath); err != nil {
+		t.Fatalf("dirty worktree should remain: %v", err)
+	}
+
+	if prunedPaths[unmergedPath] {
+		t.Fatal("unmerged worktree was pruned")
+	}
+	if skippedReasons[unmergedPath] == "" {
+		t.Fatal("unmerged worktree missing skip reason")
+	}
+	if _, err := os.Stat(unmergedPath); err != nil {
+		t.Fatalf("unmerged worktree should remain: %v", err)
+	}
+
+	if prunedPaths[openPath] {
+		t.Fatal("open-issue worktree was pruned")
+	}
+	if skippedReasons[openPath] == "" {
+		t.Fatal("open-issue worktree missing skip reason")
+	}
+	if _, err := os.Stat(openPath); err != nil {
+		t.Fatalf("open-issue worktree should remain: %v", err)
+	}
+}
