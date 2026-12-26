@@ -2,8 +2,10 @@ package handlers
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log/slog"
@@ -823,7 +825,29 @@ func (u *UI) createAgentUI(w http.ResponseWriter, r *http.Request) {
 	agent.DisableSkills = r.FormValue("disable_skills") == "on"
 	agent.DisallowedTools = parseTools(r.FormValue("disallowed_tools"))
 
-	u.db.CreateAgent(agent)
+	if id := r.FormValue("review_agent_id"); id != "" {
+		if _, err := u.db.GetAgent(id); err != nil {
+			http.Error(w, "reviewer not found", http.StatusBadRequest)
+			return
+		}
+		agent.ReviewAgentID = &id
+	}
+	tokens, cost, err := parseDailyLimits(cmp.Or(r.FormValue("daily_token_limit"), "0"), cmp.Or(r.FormValue("daily_cost_limit"), "0"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if err := u.db.CreateAgent(agent); err != nil {
+		http.Error(w, "failed to create agent", http.StatusInternalServerError)
+		return
+	}
+	if tokens > 0 || cost > 0 {
+		if err := u.db.SetBudget(agent.ID, tokens, cost); err != nil {
+			http.Error(w, "agent created, but its budget was not saved", http.StatusInternalServerError)
+			return
+		}
+	}
 
 	// SSE broadcast
 	agentData, _ := json.Marshal(map[string]any{
@@ -872,6 +896,15 @@ func (u *UI) AgentDetail(w http.ResponseWriter, r *http.Request) {
 		"TotalTokens":     totalTokens,
 		"TotalCost":       totalCost,
 	})
+}
+
+func parseDailyLimits(tokenLimit, costLimit string) (tokens int64, cost float64, err error) {
+	tokens, tokErr := strconv.ParseInt(tokenLimit, 10, 64)
+	cost, costErr := strconv.ParseFloat(costLimit, 64)
+	if tokErr != nil || costErr != nil || tokens < 0 || !(cost >= 0) {
+		return 0, 0, errors.New("daily limits must be non-negative numbers (0 = unlimited)")
+	}
+	return tokens, cost, nil
 }
 
 func (u *UI) updateAgentUI(w http.ResponseWriter, r *http.Request, slug string) {
@@ -933,10 +966,9 @@ func (u *UI) updateAgentUI(w http.ResponseWriter, r *http.Request, slug string) 
 	agent.Active = r.FormValue("active") != "off"
 
 	if r.Form.Has("daily_token_limit") || r.Form.Has("daily_cost_limit") {
-		tokens, tokErr := strconv.ParseInt(r.FormValue("daily_token_limit"), 10, 64)
-		cost, costErr := strconv.ParseFloat(r.FormValue("daily_cost_limit"), 64)
-		if tokErr != nil || costErr != nil || tokens < 0 || !(cost >= 0) {
-			http.Error(w, "daily limits must be non-negative numbers (0 = unlimited)", http.StatusBadRequest)
+		tokens, cost, err := parseDailyLimits(r.FormValue("daily_token_limit"), r.FormValue("daily_cost_limit"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		if err := u.db.SetBudget(agent.ID, tokens, cost); err != nil {
