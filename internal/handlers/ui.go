@@ -855,8 +855,13 @@ func (u *UI) AgentDetail(w http.ResponseWriter, r *http.Request) {
 	issues, _ := u.db.GetAgentInbox(agent.ID)
 	availableIssues, _ := u.db.ListIssues("todo,in_progress,in_review", 100)
 	todayTokens, todayCost, totalTokens, totalCost, _ := u.db.GetAgentUsage(agent.ID)
+	budget, err := u.db.GetBudgetPolicy(agent.ID)
+	if err != nil {
+		budget = &models.BudgetPolicy{}
+	}
 
 	u.render(w, "agent_detail", map[string]any{
+		"Budget":          budget,
 		"Agent":           agent,
 		"Runs":            runs,
 		"Issues":          issues,
@@ -908,6 +913,19 @@ func (u *UI) updateAgentUI(w http.ResponseWriter, r *http.Request, slug string) 
 	agent.DisableSkills = r.FormValue("disable_skills") == "on"
 	agent.DisallowedTools = parseTools(r.FormValue("disallowed_tools"))
 	agent.Active = r.FormValue("active") != "off"
+
+	if r.Form.Has("daily_token_limit") || r.Form.Has("daily_cost_limit") {
+		tokens, tokErr := strconv.ParseInt(r.FormValue("daily_token_limit"), 10, 64)
+		cost, costErr := strconv.ParseFloat(r.FormValue("daily_cost_limit"), 64)
+		if tokErr != nil || costErr != nil || tokens < 0 || !(cost >= 0) {
+			http.Error(w, "daily limits must be non-negative numbers (0 = unlimited)", http.StatusBadRequest)
+			return
+		}
+		if err := u.db.SetBudget(agent.ID, tokens, cost); err != nil {
+			http.Error(w, "failed to save budget", http.StatusInternalServerError)
+			return
+		}
+	}
 
 	u.db.UpdateAgent(agent)
 

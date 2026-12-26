@@ -173,6 +173,17 @@
                 <input name="timeout_sec" type="number" value="{{.Agent.TimeoutSec}}" class="w-full bg-sf border border-bd rounded-md px-2.5 py-1.5 text-xs text-ink outline-none focus:ring-1 focus:ring-ac">
               </div>
             </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-ink3/50">Daily Token Limit</label>
+                <input name="daily_token_limit" type="number" min="0" value="{{.Budget.DailyTokenLimit}}" class="w-full bg-sf border border-bd rounded-md px-2.5 py-1.5 text-xs text-ink outline-none focus:ring-1 focus:ring-ac">
+              </div>
+              <div>
+                <label class="text-[11px] text-ink3/50">Daily Cost Limit ($)</label>
+                <input name="daily_cost_limit" type="number" min="0" step="any" value="{{.Budget.DailyCostLimit}}" class="w-full bg-sf border border-bd rounded-md px-2.5 py-1.5 text-xs text-ink outline-none focus:ring-1 focus:ring-ac">
+              </div>
+            </div>
+            <p class="text-[10px] text-ink3/30">0 = unlimited. Codex and Gemini report no cost, so use the token limit for them.</p>
             <div class="grid grid-cols-2 gap-x-3 gap-y-1.5">
               <label class="flex items-center gap-1.5 text-[11px] text-ink3 cursor-pointer"><input type="checkbox" name="heartbeat_enabled" {{if .Agent.HeartbeatEnabled}}checked{{end}} class="rounded border-bd bg-sf"> Heartbeat</label>
               <label class="flex items-center gap-1.5 text-[11px] text-ink3 cursor-pointer"><input type="checkbox" name="chrome_enabled" {{if .Agent.ChromeEnabled}}checked{{end}} class="rounded border-bd bg-sf"> Chrome</label>

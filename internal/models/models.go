@@ -68,11 +68,11 @@ var RunnerModels = map[string][]string{
 		"gemini-1.5-flash",
 	},
 	RunnerCodex: {
-		"default",
 		"gpt-6.1-sol",
 		"gpt-6-astra",
 		"gpt-6.1-terra",
 		"gpt-6-luna",
+		"default",
 	},
 	RunnerCopilot: {
 		"claude-sonnet-4.6",

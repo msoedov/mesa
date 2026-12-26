@@ -267,7 +267,7 @@ func TestParseTokenUsage(t *testing.T) {
 			name:   "codex turn.completed",
 			stdout: `{"type":"turn.completed","usage":{"input_tokens":92800,"cached_input_tokens":49792,"output_tokens":244}}`,
 			want: tokenUsage{
-				InputTokens:     92800,
+				InputTokens:     43008,
 				CacheReadTokens: 49792,
 				OutputTokens:    244,
 			},
@@ -580,7 +580,7 @@ func TestWakeReviewerDifferentReviewer(t *testing.T) {
 }
 
 func TestCaptureGitDiffInvalidDir(t *testing.T) {
-	diff := captureGitDiff("/nonexistent/path")
+	diff := captureGitDiff("/nonexistent/path", "HEAD")
 	if diff != "" {
 		t.Errorf("expected empty diff for invalid dir, got %q", diff)
 	}
@@ -613,8 +613,8 @@ func TestCodexDispatch(t *testing.T) {
 	if !strings.Contains(out, "ARGS: exec") {
 		t.Errorf("expected exec subcommand in args, got: %s", out)
 	}
-	if !strings.Contains(out, "--full-auto") {
-		t.Errorf("expected --full-auto in args, got: %s", out)
+	if !strings.Contains(out, "--sandbox workspace-write -c sandbox_workspace_write.network_access=true") {
+		t.Errorf("expected sandbox with network access in args, got: %s", out)
 	}
 	if !strings.Contains(out, "--json") {
 		t.Errorf("expected --json in args, got: %s", out)

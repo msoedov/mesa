@@ -34,8 +34,8 @@ Want to look around without spending tokens? Set an agent's runner to `dry_run` 
 
 ## Is it safe to leave running?
 
-- Each run works in its own git worktree, never directly on your branch.
-- Budgets pause an agent before it overspends.
+- Each top-level issue gets its own git worktree and `mesa/<issue>` branch under `~/.mesa/worktrees`, shared by its sub-issues. It starts from your last commit. Heartbeat, cron and audit runs use the agent's working directory.
+- Once an agent hits its daily budget, it starts no new runs until the next day.
 - Shipping a work block requires human sign-off.
 - Every run, diff, comment and approval is logged.
 
@@ -164,13 +164,13 @@ A **Workbook** (represented in the system as a `WorkBlock`) is a **milestone or 
 
 **Issue tracking** -- Linear-style board with priorities, labels, status workflow, sub-issues, comments, search. Agents and humans use the same board.
 
-**Cost enforcement** -- Per-agent daily token and cost budgets. Hard limits pause execution before overspend. Real-time token tracking parsed from CLI output.
+**Cost enforcement** -- Per-agent daily token and cost budgets. Set them on the agent page; no new run starts once a limit is reached. Codex and Gemini report no dollar cost, so use token limits for them. Real-time token tracking parsed from CLI output.
 
 **North star alignment** -- Every Work Block can carry a north-star metric and target (e.g. "P95 latency < 200ms"). Apex Blocks define board-level strategic goals. Work Blocks link to an Apex Block, and the Strategy dashboard shows an alignment score -- the percentage of active work tied to a strategic goal. Unlinked work is visible drift. Agents don't just close tickets; they move metrics toward goals the board defined.
 
 **Work blocks** -- Sprint-like coordination. Group issues, set goals, lifecycle (proposed -> active -> ready -> shipped). Telegram bot for mobile approvals.
 
-**Execution** -- Event-driven dispatch + heartbeat fallback. Git worktree isolation per run. Stdout capture, diff tracking, run history.
+**Execution** -- Event-driven dispatch + heartbeat fallback. Git worktree isolation per top-level issue. Stdout capture, diff tracking, run history.
 
 **Recursive governance** -- The CEO agent reviews completed work, delegates follow-ups, and proposes policy changes. An auditor agent reviews performance across runs, identifies failure patterns, and patches agent archetypes. Agents govern other agents -- the system improves itself without human intervention. Humans approve structural changes (archetype patches, budget adjustments) but don't need to diagnose problems or write fixes.
 

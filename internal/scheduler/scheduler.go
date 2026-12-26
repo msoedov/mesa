@@ -40,6 +40,7 @@ type Scheduler struct {
 	db             *db.DB
 	port           int
 	mu             sync.Mutex
+	worktreeMu     sync.Mutex
 	running        map[string]context.CancelFunc // runID -> cancel
 	wg             sync.WaitGroup
 	stopped        bool
@@ -178,8 +179,17 @@ func (s *Scheduler) WakeReviewer(agentID, issueKey string) {
 }
 
 func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt string) string {
-	// Apply session-level runner/model override (-m flag)
-	if s.runnerOverride != "" {
+	if over, _ := s.db.IsAgentOverBudget(agent.ID); over {
+		slog.Warn("scheduler: agent over budget, skipping run", "agent", agent.Name, "issue", issueKey, "mode", mode)
+		s.logActivity("budget_exceeded", "agent", agent.Slug, &agent.ID, fmt.Sprintf("Skipped %s run %s: daily budget reached", mode, issueKey))
+		return ""
+	}
+
+	runAgent := *agent
+	agent = &runAgent
+
+	// Apply session-level runner/model override (-m flag), keeping models already set for that runner
+	if s.runnerOverride != "" && s.runnerOverride != agent.Runner {
 		agent.Runner = s.runnerOverride
 		agent.Model = s.modelOverride
 	}
@@ -250,6 +260,7 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		startTime := time.Now()
 		var stdout string
 		var err error
+		diffBase := "HEAD"
 		runner := agent.Runner
 		if runner == "" {
 			runner = "claude_code"
@@ -260,7 +271,13 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		if binErr := CheckRunnerBinary(runner); binErr != nil {
 			err = binErr
 			slog.Error("scheduler: binary not found", "runner", runner, "error", binErr)
-		} else {
+		} else if issueKey != "" && runner != models.RunnerNoop && runner != models.RunnerDryRun {
+			var dir string
+			if dir, diffBase, err = s.issueWorktree(agent.WorkingDir, issueKey); err == nil {
+				agent.WorkingDir = dir
+			}
+		}
+		if err == nil {
 			switch runner {
 			case "codex":
 				stdout, err = s.execCodex(ctx, agent, rawKey, runID, issueKey, prompt)
@@ -331,7 +348,7 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		}
 
 		// Capture git diff
-		diff := captureGitDiff(agent.WorkingDir)
+		diff := captureGitDiff(agent.WorkingDir, diffBase)
 
 		completedAt := time.Now()
 		completedRun := models.Run{
@@ -347,7 +364,7 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		}
 
 		// Record cost event
-		if tokens.TotalCostUSD > 0 {
+		if tokens.TotalCostUSD > 0 || tokens.InputTokens > 0 || tokens.OutputTokens > 0 {
 			s.db.CreateCostEvent(&models.CostEvent{
 				ID:           uuid.New().String(),
 				RunID:        runID,
@@ -475,11 +492,13 @@ func (s *Scheduler) execClaudeCode(ctx context.Context, agent *models.Agent, api
 func (s *Scheduler) execCodex(ctx context.Context, agent *models.Agent, apiKey, runID, issueKey, prompt string) (string, error) {
 	args := []string{
 		"exec",
-		"--full-auto",
+		"--sandbox", "workspace-write",
+		// Agents report status through the mesa API on localhost.
+		"-c", "sandbox_workspace_write.network_access=true",
 		"--json",
 	}
 	if agent.Model != "" && agent.Model != "default" {
-		args = append(args, "--model", agent.Model)
+		args = append(args, "--model", agent.Model, "-c", `model_reasoning_effort="medium"`)
 	}
 	args = append(args, prompt)
 
@@ -607,19 +626,17 @@ func (s *Scheduler) buildTaskPrompt(agent *models.Agent, issue *models.Issue) st
 	apiRef := workerAPIRef
 	rules := workerRules
 	wbContext := ""
-	backlog := ""
 	if agent.ArchetypeSlug == "ceo" {
 		apiRef = s.buildCEOAPIRef()
 		rules = ceoRules
 		wbContext = s.buildWorkBlockContext()
-		backlog = s.readBacklogFile(agent.WorkingDir)
 	}
 
 	return fmt.Sprintf(`ISSUE: %s
 TITLE: %s
 DESCRIPTION:
 %s
-%s%s
+%s
 RECENT COMMENTS:
 %s
 %s
@@ -627,7 +644,7 @@ RECENT COMMENTS:
 %s
 
 BASE_URL: http://localhost:%d
-`, issue.Key, issue.Title, issue.Description, wbContext, backlog, commentBlock, rules, apiRef, s.port)
+`, issue.Key, issue.Title, issue.Description, wbContext, commentBlock, rules, apiRef, s.port)
 }
 
 func (s *Scheduler) buildHeartbeatPrompt(agent *models.Agent) string {
@@ -748,6 +765,9 @@ func (s *Scheduler) RunAudit(maxBlocks, maxIssues int, focus, runner, model stri
 	}
 	if auditor == nil {
 		return "", fmt.Errorf("no auditor agent found -- create one with archetype 'auditor'")
+	}
+	if over, _ := s.db.IsAgentOverBudget(auditor.ID); over {
+		return "", fmt.Errorf("agent %s is over budget", auditor.Name)
 	}
 
 	// Configuration file support (.mesa.json or .mesa.yml, with .secondorder.* fallback)
@@ -1286,8 +1306,8 @@ func parseTokenUsage(stdout string) tokenUsage {
 				}
 			}
 		} else if msg.Type == "turn.completed" {
-			// Handle codex-cli usage format
-			usage.InputTokens = msg.Usage.InputTokens
+			// codex-cli counts cached tokens as input; the other runners report them separately
+			usage.InputTokens = msg.Usage.InputTokens - msg.Usage.CachedInputTokens
 			usage.CacheReadTokens = msg.Usage.CachedInputTokens
 			usage.OutputTokens = msg.Usage.OutputTokens
 		} else if msg.Type == "step_finish" {
@@ -1302,8 +1322,8 @@ func parseTokenUsage(stdout string) tokenUsage {
 	return usage
 }
 
-func captureGitDiff(workingDir string) string {
-	cmd := exec.Command("git", "diff", "HEAD")
+func captureGitDiff(workingDir, base string) string {
+	cmd := exec.Command("git", "diff", base)
 	cmd.Dir = workingDir
 	out, err := cmd.Output()
 	if err != nil {

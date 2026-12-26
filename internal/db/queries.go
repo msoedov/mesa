@@ -1031,8 +1031,8 @@ func (d *DB) CreateCostEvent(e *models.CostEvent) error {
 
 func (d *DB) GetAgentUsage(agentID string) (todayTokens int64, todayCost float64, totalTokens int64, totalCost float64, err error) {
 	err = d.QueryRow(`SELECT
-		COALESCE(SUM(CASE WHEN DATE(created_at)=DATE('now') THEN input_tokens+output_tokens ELSE 0 END), 0),
-		COALESCE(SUM(CASE WHEN DATE(created_at)=DATE('now') THEN total_cost_usd ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN SUBSTR(created_at, 1, 10)=DATE('now') THEN input_tokens+output_tokens ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN SUBSTR(created_at, 1, 10)=DATE('now') THEN total_cost_usd ELSE 0 END), 0),
 		COALESCE(SUM(input_tokens+output_tokens), 0),
 		COALESCE(SUM(total_cost_usd), 0)
 		FROM cost_events WHERE agent_id=?`, agentID).Scan(&todayTokens, &todayCost, &totalTokens, &totalCost)
@@ -1054,6 +1054,16 @@ func (d *DB) GetBudgetPolicy(agentID string) (*models.BudgetPolicy, error) {
 		return nil, err
 	}
 	return b, nil
+}
+
+// SetBudget sets an agent's daily limits; 0 means unlimited.
+func (d *DB) SetBudget(agentID string, dailyTokens int64, dailyCost float64) error {
+	_, err := d.Exec(`INSERT INTO budget_policies (id, agent_id, daily_token_limit, daily_cost_limit)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(agent_id) DO UPDATE SET daily_token_limit=excluded.daily_token_limit,
+			daily_cost_limit=excluded.daily_cost_limit, active=1`,
+		uuid.NewString(), agentID, dailyTokens, dailyCost)
+	return err
 }
 
 func (d *DB) IsAgentOverBudget(agentID string) (bool, error) {

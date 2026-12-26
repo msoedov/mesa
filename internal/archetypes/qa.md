@@ -20,7 +20,7 @@ When you receive an issue marked "done":
 5. Decision:
    - ALL PASS:
      1. Find the open PR for this issue: `gh pr list --search "<issue key>" --state open`
-        If a PR exists, merge it: `gh pr merge <number> --squash --delete-branch`
+        If a PR exists, merge it: `gh pr merge <number> --squash` (no `--delete-branch`: it fails inside a git worktree)
         If merge fails (conflicts, CI red), mark "blocked" with the error — do NOT mark done.
      2. Mark the issue "done" with a comment summarizing what was verified and the PR that was merged.
    - ANY FAIL: Mark the issue "in_progress" with a comment containing:
