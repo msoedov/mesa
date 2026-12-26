@@ -107,6 +107,8 @@
                 {val: 'gpt-5-mini', label: 'GPT-5 Mini'},
                 {val: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro'}
             ];
+        } else if (runner === 'dry_run') {
+            models = [{val: 'dry_run', label: 'Dry Run'}];
         } else if (runner === 'opencode') {
             models = [{val: '', label: 'OpenCode default'}];
             if (currentModel && modelSelect.dataset.runner === 'opencode') {
