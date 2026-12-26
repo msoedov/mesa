@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1332,18 +1334,73 @@ func parseTokenUsage(stdout string) tokenUsage {
 }
 
 func captureGitDiff(workingDir, base string) string {
-	cmd := exec.Command("git", "diff", base)
-	cmd.Dir = workingDir
-	out, err := cmd.Output()
+	const maxDiffBytes = 100 * 1024
+
+	root, err := git(workingDir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return ""
 	}
-	diff := string(out)
-	// Cap at 100KB
-	if len(diff) > 100*1024 {
-		diff = diff[:100*1024] + "\n... (truncated at 100KB)"
+	tracked := exec.Command("git", "diff", base, "--")
+	tracked.Dir = root
+	tracked.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	diff, err := readDiff(tracked, maxDiffBytes+1)
+	if err != nil {
+		return ""
 	}
-	return diff
+
+	if len(diff) <= maxDiffBytes {
+		untracked := exec.Command("git", "ls-files", "--others", "--exclude-standard", "-z")
+		untracked.Dir = root
+		if files, err := untracked.Output(); err == nil {
+			for name := range strings.SplitSeq(string(files), "\x00") {
+				if name == "" {
+					continue
+				}
+				// Diff each new path against an empty file without staging it.
+				// A lone dash otherwise tells git to read from stdin.
+				if name == "-" {
+					name = "./-"
+				}
+				cmd := exec.Command("git", "diff", "--no-index", "--no-ext-diff", "--", "/dev/null", name)
+				cmd.Dir = root
+				patch, err := readDiff(cmd, maxDiffBytes+1-len(diff))
+				var exitErr *exec.ExitError
+				if err == nil || (errors.As(err, &exitErr) && exitErr.ExitCode() == 1) {
+					diff = append(diff, patch...)
+				}
+				if len(diff) > maxDiffBytes {
+					break
+				}
+			}
+		}
+	}
+
+	if len(diff) > maxDiffBytes {
+		return string(diff[:maxDiffBytes]) + "\n... (truncated at 100KB)"
+	}
+	return string(diff)
+}
+
+// readDiff reads one byte past the cap so the caller can distinguish exact
+// size from truncation. Closing the pipe prevents storing the rest of a large diff.
+func readDiff(cmd *exec.Cmd, limit int) ([]byte, error) {
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	out, readErr := io.ReadAll(io.LimitReader(stdout, int64(limit)))
+	_ = stdout.Close()
+	waitErr := cmd.Wait()
+	if readErr != nil {
+		return nil, readErr
+	}
+	if len(out) == limit {
+		return out, nil
+	}
+	return out, waitErr
 }
 
 // StartCronLoop runs a periodic check for active cron jobs and dispatches due ones.

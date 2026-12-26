@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,6 +91,58 @@ func TestIssueWorktree(t *testing.T) {
 	}
 	if status, _ := git(repo, "status", "--porcelain"); status != "" {
 		t.Errorf("main checkout changed: %s", status)
+	}
+}
+
+func TestCaptureGitDiffIncludesUntrackedFiles(t *testing.T) {
+	repo := testRepo(t)
+	for name, contents := range map[string]string{
+		".gitignore":      "ignored.txt\n",
+		"sub/a.txt":       "changed tracked file\n",
+		"new file.txt":    "new root file\n",
+		"sub/new.txt":     "new nested file\n",
+		"sub/ignored.txt": "ignored contents\n",
+	} {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := git(repo, "add", ".gitignore"); err != nil {
+		t.Fatal(err)
+	}
+	indexPath := filepath.Join(repo, ".git", "index")
+	before, err := os.ReadFile(indexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	diff := captureGitDiff(filepath.Join(repo, "sub"), "HEAD")
+	for _, line := range []string{"+changed tracked file", "+new root file", "+new nested file"} {
+		if !strings.Contains(diff, line) {
+			t.Errorf("diff does not include %q: %s", line, diff)
+		}
+	}
+	if strings.Contains(diff, "ignored contents") {
+		t.Errorf("diff includes ignored file: %s", diff)
+	}
+	after, err := os.ReadFile(indexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Error("capture changed the git index")
+	}
+}
+
+func TestCaptureGitDiffCapsUntrackedOutput(t *testing.T) {
+	repo := testRepo(t)
+	if err := os.WriteFile(filepath.Join(repo, "large.txt"), []byte(strings.Repeat("added line\n", 12000)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	diff := captureGitDiff(repo, "HEAD")
+	const marker = "\n... (truncated at 100KB)"
+	if len(diff) != 100*1024+len(marker) || !strings.HasSuffix(diff, marker) {
+		t.Errorf("diff length = %d, missing expected 100KB truncated diff", len(diff))
 	}
 }
 
