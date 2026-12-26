@@ -96,7 +96,7 @@ func TestIsBotReviewer(t *testing.T) {
 		want  bool
 	}{
 		{"coderabbitai", true},
-		{"CodeRabbitAI", true},   // case-insensitive
+		{"CodeRabbitAI", true}, // case-insensitive
 		{"gemini-code-assist", true},
 		{"Gemini-Code-Assist[bot]", true},
 		{"github-actions", true},

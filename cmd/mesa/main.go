@@ -509,12 +509,12 @@ func applyStartupTemplate(database *db.DB, templateName, defaultModel, teamTempl
 	var tmpl struct {
 		Name   string `json:"name"`
 		Agents []struct {
-			Name             string `json:"name"`
-			Slug             string `json:"slug"`
-			ArchetypeSlug    string `json:"archetype_slug"`
-			Model            string `json:"model"`
-			Runner           string `json:"runner"`
-			WorkingDir       string `json:"working_dir"`
+			Name                 string   `json:"name"`
+			Slug                 string   `json:"slug"`
+			ArchetypeSlug        string   `json:"archetype_slug"`
+			Model                string   `json:"model"`
+			Runner               string   `json:"runner"`
+			WorkingDir           string   `json:"working_dir"`
 			HeartbeatEnabled     bool     `json:"heartbeat_enabled"`
 			ChromeEnabled        bool     `json:"chrome_enabled"`
 			DisableSlashCommands bool     `json:"disable_slash_commands"`
@@ -547,23 +547,23 @@ func applyStartupTemplate(database *db.DB, templateName, defaultModel, teamTempl
 		}
 
 		agent := &models.Agent{
-			ID:               uuid.New().String(),
-			Name:             a.Name,
-			Slug:             a.Slug,
-			ArchetypeSlug:    a.ArchetypeSlug,
-			Model:            a.Model,
-			Runner:           agentRunner,
-			WorkingDir:       agentWorkingDir,
-			MaxTurns:         50,
-			TimeoutSec:       models.DefaultAgentTimeoutSec,
+			ID:                   uuid.New().String(),
+			Name:                 a.Name,
+			Slug:                 a.Slug,
+			ArchetypeSlug:        a.ArchetypeSlug,
+			Model:                a.Model,
+			Runner:               agentRunner,
+			WorkingDir:           agentWorkingDir,
+			MaxTurns:             50,
+			TimeoutSec:           models.DefaultAgentTimeoutSec,
 			HeartbeatEnabled:     a.HeartbeatEnabled,
 			ChromeEnabled:        a.ChromeEnabled,
 			DisableSlashCommands: a.DisableSlashCommands,
 			DisableSkills:        a.DisableSkills,
 			DisallowedTools:      a.DisallowedTools,
 			Active:               true,
-			CreatedAt:        time.Now(),
-			UpdatedAt:        time.Now(),
+			CreatedAt:            time.Now(),
+			UpdatedAt:            time.Now(),
 		}
 		if err := database.CreateAgent(agent); err != nil {
 			slog.Error("failed to create agent", "agent", a.Name, "error", err)

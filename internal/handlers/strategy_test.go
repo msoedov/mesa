@@ -1,12 +1,12 @@
 package handlers
 
 import (
+	"github.com/msoedov/mesa/internal/models"
+	"github.com/msoedov/mesa/internal/templates"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"github.com/msoedov/mesa/internal/models"
-	"github.com/msoedov/mesa/internal/templates"
 )
 
 func TestStrategyPageAlignment(t *testing.T) {

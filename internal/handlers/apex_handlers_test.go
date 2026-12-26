@@ -5,12 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/msoedov/mesa/internal/models"
+	"github.com/msoedov/mesa/internal/templates"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
-	"github.com/msoedov/mesa/internal/models"
-	"github.com/msoedov/mesa/internal/templates"
 )
 
 func TestApexBlockHandlers(t *testing.T) {
