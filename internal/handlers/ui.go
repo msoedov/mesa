@@ -1933,6 +1933,9 @@ func formatStreamJSON(stdout, runStatus string) string {
 
 	var b strings.Builder
 	b.WriteString(`<div class="space-y-2 font-mono text-sm" id="stdout-content">`)
+	writeMessage := func(text string) {
+		fmt.Fprintf(&b, `<div class="border-l-2 border-indigo-500 pl-3 py-1 text-zinc-200 whitespace-pre-wrap">%s</div>`, template.HTMLEscapeString(text))
+	}
 
 	for _, line := range strings.Split(stdout, "\n") {
 		line = strings.TrimSpace(line)
@@ -1959,7 +1962,7 @@ func formatStreamJSON(stdout, runStatus string) string {
 						if bm, ok := block.(map[string]any); ok {
 							if bm["type"] == "text" {
 								text, _ := bm["text"].(string)
-								b.WriteString(fmt.Sprintf(`<div class="border-l-2 border-indigo-500 pl-3 py-1 text-zinc-200 whitespace-pre-wrap">%s</div>`, template.HTMLEscapeString(text)))
+								writeMessage(text)
 							} else if bm["type"] == "tool_use" {
 								name, _ := bm["name"].(string)
 								input, _ := json.MarshalIndent(bm["input"], "", "  ")
@@ -1979,12 +1982,24 @@ func formatStreamJSON(stdout, runStatus string) string {
 				dur, _ := result["duration_ms"].(float64)
 				b.WriteString(fmt.Sprintf(`<div class="mt-4 pt-3 border-t border-zinc-700 text-xs text-zinc-500 flex gap-4"><span>Cost: $%.4f</span><span>In: %.0f</span><span>Out: %.0f</span><span>Duration: %.1fs</span></div>`, cost, inputT, outputT, dur/1000))
 			}
+		case "item.completed": // Codex
+			item, _ := msg["item"].(map[string]any)
+			switch item["type"] {
+			case "agent_message":
+				if text, _ := item["text"].(string); text != "" {
+					writeMessage(text)
+				}
+			case "command_execution":
+				if command, _ := item["command"].(string); command != "" {
+					fmt.Fprintf(&b, `<div class="text-blue-400 whitespace-pre-wrap">$ %s</div>`, template.HTMLEscapeString(command))
+				}
+			}
 		// OpenCode event types
 		case "text":
 			if part, ok := msg["part"].(map[string]any); ok {
 				text, _ := part["text"].(string)
 				if text != "" {
-					b.WriteString(fmt.Sprintf(`<div class="border-l-2 border-indigo-500 pl-3 py-1 text-zinc-200 whitespace-pre-wrap">%s</div>`, template.HTMLEscapeString(text)))
+					writeMessage(text)
 				}
 			}
 		case "tool_use":
