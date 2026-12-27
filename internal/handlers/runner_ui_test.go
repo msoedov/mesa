@@ -82,6 +82,21 @@ func TestAgentUI_ReviewerAndOpenCodeModel(t *testing.T) {
 	}
 }
 
+func TestAgentUI_CreateDryRunAgent(t *testing.T) {
+	ui, _ := newTestUI(t)
+	w := postForm(ui.ListAgents, "", "name=Dry+Bot&runner=dry_run&model=dry_run&archetype_slug=fullstack")
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("create dry_run agent: status = %d, body = %s", w.Code, w.Body.String())
+	}
+	a, err := ui.db.GetAgentBySlug("dry-bot")
+	if err != nil {
+		t.Fatalf("GetAgentBySlug: %v", err)
+	}
+	if a.Runner != models.RunnerDryRun || a.Model != "dry_run" {
+		t.Errorf("runner/model = %s/%s, want dry_run/dry_run", a.Runner, a.Model)
+	}
+}
+
 func TestWakeReviewerForIssue(t *testing.T) {
 	ui, sse := newTestUI(t)
 	ceo, eng := addAgent(t, ui, "ceo", "ceo"), addAgent(t, ui, "eng", "backend")
