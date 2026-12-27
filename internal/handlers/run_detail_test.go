@@ -216,7 +216,11 @@ func TestRunDetail_CodexOutput(t *testing.T) {
 	const stdout = `CLI warning
 {"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"go test ./... && go vet ./..."}}
 {"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"go test ./... && go vet ./...","aggregated_output":"verbose output","exit_code":0,"status":"completed"}}
-{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Checked <main>."}}`
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Checked <main>."}}
+{"type":"item.completed","item":{"id":"item_3","type":"file_change","changes":[{"path":"src/<file>.go","kind":"add"},{"path":"README.md","kind":"update"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_4","type":"command_execution","command":"go test -run failing","exit_code":7,"status":"failed"}}
+{"type":"turn.failed","error":{"message":"model <failed>"}}
+{"type":"error","message":"stream interrupted & retry"}`
 	run := &models.Run{AgentID: agent.ID, Status: models.RunStatusCompleted, Stdout: stdout}
 	if err := d.CreateRun(run); err != nil {
 		t.Fatal(err)
@@ -228,10 +232,13 @@ func TestRunDetail_CodexOutput(t *testing.T) {
 	ui.RunDetail(w, req)
 
 	body := w.Body.String()
-	for _, want := range []string{"CLI warning", "go test ./... &amp;&amp; go vet ./...", "Checked &lt;main&gt;."} {
+	for _, want := range []string{"CLI warning", "go test ./... &amp;&amp; go vet ./...", "Checked &lt;main&gt;.", "src/&lt;file&gt;.go", "README.md", "Exit code: 7", "model &lt;failed&gt;", "stream interrupted &amp; retry"} {
 		if n := strings.Count(body, want); n != 1 {
 			t.Errorf("found %q %d times in run output, want once", want, n)
 		}
+	}
+	if strings.Contains(body, "Exit code: 0") {
+		t.Error("successful command should not display an error")
 	}
 	if strings.Contains(body, "verbose output") {
 		t.Error("unexpected command output in formatted view")

@@ -2012,6 +2012,26 @@ func formatStreamJSON(stdout, runStatus string) string {
 				if command, _ := item["command"].(string); command != "" {
 					fmt.Fprintf(&b, `<div class="text-blue-400 whitespace-pre-wrap">$ %s</div>`, template.HTMLEscapeString(command))
 				}
+				if exitCode, ok := item["exit_code"].(float64); ok && exitCode != 0 {
+					fmt.Fprintf(&b, `<div class="text-red-300">Exit code: %g</div>`, exitCode)
+				}
+			case "file_change":
+				if changes, ok := item["changes"].([]any); ok {
+					for _, change := range changes {
+						c, _ := change.(map[string]any)
+						path, _ := c["path"].(string)
+						kind, _ := c["kind"].(string)
+						if path != "" {
+							fmt.Fprintf(&b, `<div class="text-zinc-300 whitespace-pre-wrap">File change (%s): %s</div>`, template.HTMLEscapeString(kind), template.HTMLEscapeString(path))
+						}
+					}
+				}
+			}
+		case "turn.failed": // Codex
+			if failure, ok := msg["error"].(map[string]any); ok {
+				if message, _ := failure["message"].(string); message != "" {
+					fmt.Fprintf(&b, `<div class="border-l-2 border-red-500 pl-3 py-1 text-red-300 whitespace-pre-wrap">Error: %s</div>`, template.HTMLEscapeString(message))
+				}
 			}
 		// OpenCode event types
 		case "text":
@@ -2037,7 +2057,9 @@ func formatStreamJSON(stdout, runStatus string) string {
 				}
 			}
 		case "error":
-			if part, ok := msg["part"].(map[string]any); ok {
+			if message, _ := msg["message"].(string); message != "" {
+				fmt.Fprintf(&b, `<div class="border-l-2 border-red-500 pl-3 py-1 text-red-300 whitespace-pre-wrap">Error: %s</div>`, template.HTMLEscapeString(message))
+			} else if part, ok := msg["part"].(map[string]any); ok {
 				errText, _ := part["error"].(string)
 				if errText == "" {
 					errText, _ = part["text"].(string)
