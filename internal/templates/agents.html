@@ -71,6 +71,24 @@
             <input id="agent-timeout" name="timeout_sec" type="number" value="1200" class="w-full bg-sf border border-bd rounded-md px-3 py-2 text-sm text-ink outline-none focus:ring-1 focus:ring-ac transition-shadow">
           </div>
         </div>
+        <div class="grid grid-cols-3 gap-4">
+          <div>
+            <label for="agent-reviewer" class="block text-[11px] font-medium text-ink3/50 uppercase tracking-wider mb-1.5">Reviewer</label>
+            <select id="agent-reviewer" name="review_agent_id" class="w-full bg-sf border border-bd rounded-md px-3 py-2 text-sm text-ink outline-none focus:ring-1 focus:ring-ac">
+              <option value="">Default (manager or CEO)</option>
+              {{range .Agents}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+            </select>
+          </div>
+          <div>
+            <label for="agent-daily-tokens" class="block text-[11px] font-medium text-ink3/50 uppercase tracking-wider mb-1.5">Daily Token Limit</label>
+            <input id="agent-daily-tokens" name="daily_token_limit" type="number" min="0" placeholder="Unlimited" class="w-full bg-sf border border-bd rounded-md px-3 py-2 text-sm text-ink placeholder-ink3/30 outline-none focus:ring-1 focus:ring-ac transition-shadow">
+          </div>
+          <div>
+            <label for="agent-daily-cost" class="block text-[11px] font-medium text-ink3/50 uppercase tracking-wider mb-1.5">Daily Cost Limit ($)</label>
+            <input id="agent-daily-cost" name="daily_cost_limit" type="number" min="0" step="any" placeholder="Unlimited" class="w-full bg-sf border border-bd rounded-md px-3 py-2 text-sm text-ink placeholder-ink3/30 outline-none focus:ring-1 focus:ring-ac transition-shadow">
+          </div>
+        </div>
+        <p class="text-[10px] text-ink3/30">Codex and Gemini report no cost, so use the token limit for them.</p>
         <div>
           <label for="agent-working-dir" class="block text-[11px] font-medium text-ink3/50 uppercase tracking-wider mb-1.5">Working Directory</label>
           <input id="agent-working-dir" name="working_dir" placeholder="." class="w-full bg-sf border border-bd rounded-md px-3 py-2 text-sm text-ink placeholder-ink3/30 outline-none focus:ring-1 focus:ring-ac transition-shadow">
