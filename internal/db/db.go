@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
-	"path/filepath"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -115,7 +115,7 @@ func (d *DB) RunMigrations() error {
 			continue
 		}
 
-		content, err := migrationsFS.ReadFile(filepath.Join("migrations", entry.Name()))
+		content, err := migrationsFS.ReadFile(path.Join("migrations", entry.Name()))
 		if err != nil {
 			return fmt.Errorf("read migration %s: %w", entry.Name(), err)
 		}
