@@ -4,7 +4,10 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -73,8 +76,39 @@ func Open(path string) (*DB, error) {
 	return d, nil
 }
 
+// OpenReadOnly opens an existing project for inspection without applying migrations.
+func OpenReadOnly(filename string) (*DB, error) {
+	dsn := filename
+	if !strings.HasPrefix(dsn, "file:") {
+		// Report a missing file by name rather than SQLite's generic open error.
+		if _, err := os.Stat(filename); err != nil {
+			return nil, err
+		}
+		dsn = "file:" + (&url.URL{Path: filepath.ToSlash(filename)}).EscapedPath()
+	}
+	file, rawQuery, _ := strings.Cut(dsn, "?")
+	params, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return nil, err
+	}
+	// Enforce read-only mode in SQLite itself, even if the file disappears
+	// between the existence check and opening the connection.
+	params.Set("mode", "ro")
+	conn, err := sql.Open("sqlite", file+"?"+params.Encode())
+	if err != nil {
+		return nil, err
+	}
+	if err := conn.Ping(); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return &DB{DB: conn}, nil
+}
+
 func (d *DB) Close() error {
-	d.rdb.Close()
+	if d.rdb != nil {
+		d.rdb.Close()
+	}
 	return d.DB.Close()
 }
 

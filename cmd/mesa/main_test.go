@@ -2,7 +2,10 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/msoedov/mesa/internal/archetypes"
@@ -115,6 +118,55 @@ func TestTemplateReviewers(t *testing.T) {
 			}
 			if agent.Model != "" {
 				t.Errorf("opencode model = %q, want OpenCode default", agent.Model)
+			}
+		})
+	}
+}
+
+func TestProjectDatabaseCommands(t *testing.T) {
+	// Run the real CLI in a subprocess: both commands use os.Exit.
+	if os.Getenv("MESA_TEST_PROJECT_COMMAND") == "1" {
+		os.Args = append([]string{"mesa"}, os.Args[3:]...)
+		main()
+		return
+	}
+
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"worktrees"}, "No worktrees found."},
+		{[]string{"worktrees", "prune"}, "No worktrees found."},
+		{[]string{"wiki-search", "example"}, "No results found."},
+	} {
+		t.Run(strings.Join(tc.args, "-"), func(t *testing.T) {
+			dir := t.TempDir()
+			run := func() (string, error) {
+				cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestProjectDatabaseCommands$", "--"}, tc.args...)...)
+				cmd.Dir = dir
+				cmd.Env = append(os.Environ(), "MESA_TEST_PROJECT_COMMAND=1", "DB=so.db", "HOME="+dir, "USERPROFILE="+dir)
+				out, err := cmd.CombinedOutput()
+				return string(out), err
+			}
+			out, err := run()
+			if err == nil || !strings.Contains(out, "so.db") {
+				t.Fatalf("without a database: got %q (%v), want error naming so.db", out, err)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) != 0 {
+				t.Fatalf("expected the empty directory to be untouched, got %v (%v)", entries, err)
+			}
+
+			// Opening the server database still initializes a new project.
+			database, err := db.Open(filepath.Join(dir, "so.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := database.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := run(); err != nil || !strings.Contains(out, tc.want) {
+				t.Fatalf("with an existing database: got %q (%v), want %q", out, err, tc.want)
 			}
 		})
 	}
