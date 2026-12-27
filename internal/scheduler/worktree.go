@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/msoedov/mesa/internal/models"
@@ -91,4 +92,199 @@ func (s *Scheduler) issueWorktree(workingDir, issueKey string) (dir, base string
 	dir = filepath.Join(path, prefix)
 	// The working dir may exist only as untracked files in the main checkout.
 	return dir, base, os.MkdirAll(dir, 0o755)
+}
+
+// WorktreeInfo describes a mesa-managed git worktree.
+type WorktreeInfo struct {
+	Path       string
+	Branch     string
+	Dirty      bool
+	Unmerged   bool
+	IssueKey   string
+	IssueOpen  bool
+	IssueFound bool
+	Reason     string
+}
+
+// SkipReason returns why the worktree should not be pruned, or "" if it is safe to remove.
+func (w WorktreeInfo) SkipReason() string {
+	if w.Dirty {
+		return "dirty worktree (uncommitted, untracked, or ignored files)"
+	}
+	if w.Unmerged {
+		return "branch has unmerged commits"
+	}
+	if w.IssueKey == "" {
+		return "cannot determine issue for worktree"
+	}
+	if !w.IssueFound {
+		return fmt.Sprintf("issue %s not found in db", w.IssueKey)
+	}
+	if w.IssueOpen {
+		return fmt.Sprintf("issue %s is still open", w.IssueKey)
+	}
+	return ""
+}
+
+func parseWorktreeIssueKey(name string) string {
+	name = strings.TrimSpace(name)
+	if len(name) < 10 {
+		return ""
+	}
+	suffix := name[len(name)-9:]
+	if suffix[0] != '-' {
+		return ""
+	}
+	for _, c := range suffix[1:] {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return ""
+		}
+	}
+	key := strings.TrimSpace(name[:len(name)-9])
+	if key == "" {
+		return ""
+	}
+	return key
+}
+
+func worktreeRepoDir(path string) string {
+	commonDir, err := git(path, "rev-parse", "--git-common-dir")
+	if err != nil {
+		return ""
+	}
+	if !filepath.IsAbs(commonDir) {
+		commonDir = filepath.Join(path, commonDir)
+	}
+	return filepath.Dir(filepath.Clean(commonDir))
+}
+
+func defaultBranch(repoDir string) string {
+	if ref, err := git(repoDir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		ref = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(ref), "origin/"))
+		if ref != "" {
+			return ref
+		}
+	}
+	for _, name := range []string{"main", "master"} {
+		if _, err := git(repoDir, "rev-parse", "--verify", "refs/heads/"+name); err == nil {
+			return name
+		}
+	}
+	if b, err := git(repoDir, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+		b = strings.TrimSpace(b)
+		if b != "" && b != "HEAD" {
+			return b
+		}
+	}
+	return ""
+}
+
+func worktreeHasUnmergedCommits(path string) bool {
+	repoDir := worktreeRepoDir(path)
+	if repoDir == "" {
+		return true
+	}
+	base := defaultBranch(repoDir)
+	if base == "" {
+		return true
+	}
+	out, err := git(path, "rev-list", "--count", base+"..HEAD")
+	if err != nil {
+		out, err = git(path, "rev-list", "--count", "origin/"+base+"..HEAD")
+		if err != nil {
+			return true
+		}
+	}
+	return strings.TrimSpace(out) != "0"
+}
+
+func removeWorktreeDir(path, repoDir string) error {
+	if repoDir == "" {
+		return fmt.Errorf("cannot determine main repository for worktree %s", path)
+	}
+	_, err := git(repoDir, "worktree", "remove", path)
+	return err
+}
+
+// ScanWorktrees lists mesa-managed worktrees under ~/.mesa/worktrees.
+// issueOpen reports whether an issue key is still open and whether it exists.
+func ScanWorktrees(home string, issueOpen func(key string) (open bool, found bool, err error)) ([]WorktreeInfo, error) {
+	pattern := filepath.Join(home, ".mesa", "worktrees", "*", "*")
+	matches, err := filepath.Glob(pattern)
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(matches)
+	out := []WorktreeInfo{}
+	for _, path := range matches {
+		fi, err := os.Stat(path)
+		if err != nil || !fi.IsDir() {
+			continue
+		}
+		if _, err := git(path, "rev-parse", "--git-dir"); err != nil {
+			continue
+		}
+		info := WorktreeInfo{Path: path}
+		if branch, err := git(path, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+			info.Branch = strings.TrimSpace(branch)
+		}
+		name := filepath.Base(path)
+		info.IssueKey = parseWorktreeIssueKey(name)
+		if info.IssueKey == "" && strings.HasPrefix(info.Branch, "mesa/") {
+			info.IssueKey = parseWorktreeIssueKey(strings.TrimPrefix(info.Branch, "mesa/"))
+		}
+		status, err := git(path, "status", "--porcelain", "--ignored")
+		if err != nil {
+			info.Dirty = true
+		} else {
+			info.Dirty = strings.TrimSpace(status) != ""
+		}
+		info.Unmerged = worktreeHasUnmergedCommits(path)
+		if info.IssueKey != "" && issueOpen != nil {
+			open, found, ierr := issueOpen(info.IssueKey)
+			if ierr != nil {
+				info.IssueOpen = true
+			} else {
+				info.IssueOpen = open
+				info.IssueFound = found
+			}
+		}
+		out = append(out, info)
+	}
+	return out, nil
+}
+
+// PruneWorktrees removes safe mesa-managed worktrees and reports skipped ones.
+// A worktree is skipped when it is dirty, has unmerged commits, or belongs to an open/unknown issue.
+func PruneWorktrees(home string, issueOpen func(key string) (open bool, found bool, err error)) (pruned, skipped []WorktreeInfo, err error) {
+	infos, err := ScanWorktrees(home, issueOpen)
+	if err != nil {
+		return nil, nil, err
+	}
+	repoDirs := map[string]bool{}
+	for _, info := range infos {
+		reason := info.SkipReason()
+		if reason != "" {
+			info.Reason = reason
+			skipped = append(skipped, info)
+			continue
+		}
+		repoDir := worktreeRepoDir(info.Path)
+		if err := removeWorktreeDir(info.Path, repoDir); err != nil {
+			info.Reason = fmt.Sprintf("remove failed: %v", err)
+			skipped = append(skipped, info)
+			continue
+		}
+		if repoDir != "" && strings.HasPrefix(info.Branch, "mesa/") {
+			_, _ = git(repoDir, "branch", "-d", info.Branch)
+		}
+		if repoDir != "" {
+			repoDirs[repoDir] = true
+		}
+		pruned = append(pruned, info)
+	}
+	for repoDir := range repoDirs {
+		_, _ = git(repoDir, "worktree", "prune")
+	}
+	return pruned, skipped, nil
 }

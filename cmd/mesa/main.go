@@ -3,8 +3,10 @@ package main
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net"
@@ -70,7 +72,7 @@ func main() {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "-h" || arg == "--help" {
-			fmt.Println("Usage: mesa [-t <template>] [-m <model>] [-v|-vv|-vvv] [--auth] [--api-key <key>] [doctor|wiki-search] [port]")
+			fmt.Println("Usage: mesa [-t <template>] [-m <model>] [-v|-vv|-vvv] [--auth] [--api-key <key>] [doctor|wiki-search|worktrees] [port]")
 			fmt.Println("  -t, --template  Team template: startup, dev-team, enterprise, saas, agency, smm, media (default: startup)")
 			fmt.Println("  -m, --model     Default agent runner: claude, gemini, codex, opencode (default: claude)")
 			fmt.Println("  -v              Verbosity: -v info, -vv debug, -vvv debug+cmd")
@@ -78,6 +80,7 @@ func main() {
 			fmt.Println("  --api-key       Static API key for external access (non-expiring, not agent-scoped)")
 			fmt.Println("  doctor          Check that required CLI binaries are available")
 			fmt.Println("  wiki-search     Search wiki pages (usage: wiki-search <query>)")
+			fmt.Println("  worktrees       List or prune old mesa worktrees (usage: worktrees [prune])")
 			fmt.Println("  port            HTTP port (default: 3001, or PORT env)")
 			os.Exit(0)
 		} else if arg == "doctor" {
@@ -86,6 +89,9 @@ func main() {
 		} else if arg == "wiki-search" {
 			query := strings.Join(args[i+1:], " ")
 			runWikiSearch(dbPath, query)
+			os.Exit(0)
+		} else if arg == "worktrees" {
+			runWorktrees(dbPath, args[i+1:])
 			os.Exit(0)
 		} else if arg == "-vvv" {
 			verbosity = 3
@@ -509,12 +515,12 @@ func applyStartupTemplate(database *db.DB, templateName, defaultModel, teamTempl
 	var tmpl struct {
 		Name   string `json:"name"`
 		Agents []struct {
-			Name             string `json:"name"`
-			Slug             string `json:"slug"`
-			ArchetypeSlug    string `json:"archetype_slug"`
-			Model            string `json:"model"`
-			Runner           string `json:"runner"`
-			WorkingDir       string `json:"working_dir"`
+			Name                 string   `json:"name"`
+			Slug                 string   `json:"slug"`
+			ArchetypeSlug        string   `json:"archetype_slug"`
+			Model                string   `json:"model"`
+			Runner               string   `json:"runner"`
+			WorkingDir           string   `json:"working_dir"`
 			HeartbeatEnabled     bool     `json:"heartbeat_enabled"`
 			ChromeEnabled        bool     `json:"chrome_enabled"`
 			DisableSlashCommands bool     `json:"disable_slash_commands"`
@@ -547,23 +553,23 @@ func applyStartupTemplate(database *db.DB, templateName, defaultModel, teamTempl
 		}
 
 		agent := &models.Agent{
-			ID:               uuid.New().String(),
-			Name:             a.Name,
-			Slug:             a.Slug,
-			ArchetypeSlug:    a.ArchetypeSlug,
-			Model:            a.Model,
-			Runner:           agentRunner,
-			WorkingDir:       agentWorkingDir,
-			MaxTurns:         50,
-			TimeoutSec:       models.DefaultAgentTimeoutSec,
+			ID:                   uuid.New().String(),
+			Name:                 a.Name,
+			Slug:                 a.Slug,
+			ArchetypeSlug:        a.ArchetypeSlug,
+			Model:                a.Model,
+			Runner:               agentRunner,
+			WorkingDir:           agentWorkingDir,
+			MaxTurns:             50,
+			TimeoutSec:           models.DefaultAgentTimeoutSec,
 			HeartbeatEnabled:     a.HeartbeatEnabled,
 			ChromeEnabled:        a.ChromeEnabled,
 			DisableSlashCommands: a.DisableSlashCommands,
 			DisableSkills:        a.DisableSkills,
 			DisallowedTools:      a.DisallowedTools,
 			Active:               true,
-			CreatedAt:        time.Now(),
-			UpdatedAt:        time.Now(),
+			CreatedAt:            time.Now(),
+			UpdatedAt:            time.Now(),
 		}
 		if err := database.CreateAgent(agent); err != nil {
 			slog.Error("failed to create agent", "agent", a.Name, "error", err)
@@ -800,5 +806,80 @@ func runDoctor() {
 		fmt.Println("\033[32mAll binaries found.\033[0m")
 	} else {
 		fmt.Println("\033[33mSome binaries are missing. Install them or ensure they are on your PATH.\033[0m")
+	}
+}
+
+func runWorktrees(dbPath string, args []string) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: cannot determine home directory: %v\n", err)
+		os.Exit(1)
+	}
+	prune := len(args) == 1 && args[0] == "prune"
+	if len(args) > 1 || (len(args) == 1 && args[0] != "prune") {
+		fmt.Fprintln(os.Stderr, "usage: mesa worktrees [prune]")
+		os.Exit(1)
+	}
+
+	database, err := db.Open(dbPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: cannot open database %s: %v\n", dbPath, err)
+		os.Exit(1)
+	}
+	defer database.Close()
+
+	issueOpen := func(key string) (bool, bool, error) {
+		issue, err := database.GetIssue(key)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, false, nil
+			}
+			// Some DB layers may wrap the message; be conservative only on real errors.
+			if err.Error() == "sql: no rows in result set" {
+				return false, false, nil
+			}
+			return false, false, err
+		}
+		switch issue.Status {
+		case models.StatusDone, models.StatusCancelled, models.StatusWontDo:
+			return false, true, nil
+		default:
+			return true, true, nil
+		}
+	}
+
+	if !prune {
+		infos, err := scheduler.ScanWorktrees(home, issueOpen)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+		if len(infos) == 0 {
+			fmt.Println("No worktrees found.")
+			return
+		}
+		for _, wt := range infos {
+			dirty := "clean"
+			if wt.Dirty {
+				dirty = "dirty"
+			}
+			fmt.Printf("%s\t%s\t%s\n", wt.Path, wt.Branch, dirty)
+		}
+		return
+	}
+
+	pruned, skipped, err := scheduler.PruneWorktrees(home, issueOpen)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+	for _, wt := range pruned {
+		fmt.Printf("removed\t%s\t%s\n", wt.Path, wt.Branch)
+	}
+	for _, wt := range skipped {
+		fmt.Printf("skipped\t%s\t%s\t%s\n", wt.Path, wt.Branch, wt.Reason)
+	}
+	if len(pruned) == 0 && len(skipped) == 0 {
+		fmt.Println("No worktrees found.")
 	}
 }
