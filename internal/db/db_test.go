@@ -520,6 +520,22 @@ func TestUpdateIssue(t *testing.T) {
 	}
 }
 
+func TestUpdateIssueIfStatus(t *testing.T) {
+	d := testDB(t)
+	issue := makeIssue("SO-1")
+	if err := d.CreateIssue(issue); err != nil {
+		t.Fatal(err)
+	}
+	previous := issue.Status
+	issue.Status = models.StatusInReview
+	if updated, err := d.UpdateIssueIfStatus(issue, &previous); err != nil || !updated {
+		t.Fatalf("first transition: updated=%v, err=%v", updated, err)
+	}
+	if updated, err := d.UpdateIssueIfStatus(issue, &previous); err != nil || updated {
+		t.Fatalf("stale transition: updated=%v, err=%v", updated, err)
+	}
+}
+
 func TestCheckoutIssue(t *testing.T) {
 	d := testDB(t)
 	a := makeAgent("checkout-agent")

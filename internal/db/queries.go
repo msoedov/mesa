@@ -331,14 +331,25 @@ func (d *DB) CancelAllOpenIssues() (int64, error) {
 }
 
 func (d *DB) UpdateIssue(i *models.Issue) error {
+	_, err := d.UpdateIssueIfStatus(i, nil)
+	return err
+}
+
+// UpdateIssueIfStatus reports whether the update matched the stored status.
+// A nil expected status allows an unconditional update.
+func (d *DB) UpdateIssueIfStatus(i *models.Issue, expected *string) (bool, error) {
 	i.UpdatedAt = time.Now().UTC()
 	stagesJSON, _ := json.Marshal(i.Stages)
-	_, err := d.Exec(`UPDATE issues SET title=?, description=?, status=?, type=?, priority=?, assignee_agent_id=?,
+	result, err := d.Exec(`UPDATE issues SET title=?, description=?, status=?, type=?, priority=?, assignee_agent_id=?,
 		parent_issue_key=?, work_block_id=?, started_at=?, completed_at=?, updated_at=?, stages=?, current_stage_id=?
-		WHERE key=?`,
+		WHERE key=? AND (? IS NULL OR status=?)`,
 		i.Title, i.Description, i.Status, i.Type, i.Priority, i.AssigneeAgentID,
-		i.ParentIssueKey, i.WorkBlockID, i.StartedAt, i.CompletedAt, i.UpdatedAt, string(stagesJSON), i.CurrentStageID, i.Key)
-	return err
+		i.ParentIssueKey, i.WorkBlockID, i.StartedAt, i.CompletedAt, i.UpdatedAt, string(stagesJSON), i.CurrentStageID, i.Key, expected, expected)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n > 0, err
 }
 
 func (d *DB) CheckoutIssue(key, agentID string, expectedStatuses []string) error {

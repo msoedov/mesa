@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -419,7 +420,15 @@ func TestCreateIssueDuplicateDetection(t *testing.T) {
 
 // --- UI: issue creation error handling ---
 
-type stubSched struct{}
+type stubSched struct {
+	reviews chan [2]string
+}
+
+func (s *stubSched) WakeReviewer(agentID, issueKey string) {
+	if s.reviews != nil {
+		s.reviews <- [2]string{agentID, issueKey}
+	}
+}
 
 func (s *stubSched) WakeAgentHeartbeat(*models.Agent)    {}
 func (s *stubSched) CancelAudit(string) error            { return nil }
@@ -595,6 +604,53 @@ func TestCreateIssueUI_ACWarning_RendersOnListPage(t *testing.T) {
 	if !strings.Contains(body, "missing some standard acceptance criteria") {
 		t.Errorf("warning banner missing from list page body")
 	}
+}
+
+func TestUpdateIssueUIWakesReviewerOnlyOnEnteringReview(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ui, _ := newTestUI(t)
+		eng := addAgent(t, ui, "eng", "backend")
+		reviews := make(chan [2]string, 4)
+		ui.sched = &stubSched{reviews: reviews}
+		for key, assignee := range map[string]*string{"SO-1": &eng.ID, "SO-2": nil} {
+			issue := &models.Issue{Key: key, Title: "test", Status: models.StatusInProgress, AssigneeAgentID: assignee}
+			if err := ui.db.CreateIssue(issue); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		post := func(key, form string) {
+			t.Helper()
+			req := httptest.NewRequest(http.MethodPost, "/issues/"+key, strings.NewReader(form))
+			req.SetPathValue("key", key)
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("HX-Request", "true")
+			w := httptest.NewRecorder()
+			ui.IssueDetail(w, req)
+			if w.Code != http.StatusNoContent {
+				t.Fatalf("update %s: got %d, want 204", key, w.Code)
+			}
+			synctest.Wait()
+		}
+		post("SO-1", "status=in_review")
+		if len(reviews) != 1 {
+			t.Fatalf("got %d reviewer wakes, want 1", len(reviews))
+		}
+		if got := <-reviews; got != [2]string{eng.ID, "SO-1"} {
+			t.Fatalf("unexpected assignee and issue: %v", got)
+		}
+		post("SO-1", "status=in_review")
+		post("SO-1", "title=updated")
+		post("SO-2", "status=in_review")
+		if len(reviews) != 0 {
+			t.Errorf("got %d extra reviewer wakes", len(reviews))
+		}
+		post("SO-1", "status=in_progress")
+		post("SO-1", "status=in_review")
+		if len(reviews) != 1 {
+			t.Errorf("new review got %d wakes, want 1", len(reviews))
+		}
+	})
 }
 
 func TestUpdateIssueUI_ACWarning_RendersOnDetailPage(t *testing.T) {

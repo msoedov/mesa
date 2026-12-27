@@ -34,6 +34,7 @@ type UI struct {
 	wake  func(agent *models.Agent, issue *models.Issue)
 	sched interface {
 		WakeAgentHeartbeat(agent *models.Agent)
+		WakeReviewer(agentID, issueKey string)
 		RunAudit(maxBlocks, maxIssues int, focus, runner, model string) (string, error)
 		CancelAudit(auditRunID string) error
 		DispatchCron(jobID string) (string, error)
@@ -45,6 +46,7 @@ type UI struct {
 
 func NewUI(database *db.DB, sse *SSEHub, tmpl *template.Template, wake func(*models.Agent, *models.Issue), sched interface {
 	WakeAgentHeartbeat(*models.Agent)
+	WakeReviewer(agentID, issueKey string)
 	RunAudit(int, int, string, string, string) (string, error)
 	CancelAudit(string) error
 	DispatchCron(string) (string, error)
@@ -684,7 +686,12 @@ func (u *UI) updateIssueUI(w http.ResponseWriter, r *http.Request, key string) {
 			}
 		}
 	default:
+		var enteringReviewFrom *string
 		if s := r.FormValue("status"); s != "" {
+			if s == models.StatusInReview && issue.Status != s {
+				previous := issue.Status
+				enteringReviewFrom = &previous
+			}
 			issue.Status = s
 		}
 		if t := r.FormValue("type"); t != "" {
@@ -699,7 +706,19 @@ func (u *UI) updateIssueUI(w http.ResponseWriter, r *http.Request, key string) {
 		if p, err := strconv.Atoi(r.FormValue("priority")); err == nil {
 			issue.Priority = p
 		}
-		u.db.UpdateIssue(issue)
+		// Only one of two concurrent submissions can move the issue into review.
+		updated, err := u.db.UpdateIssueIfStatus(issue, enteringReviewFrom)
+		if err != nil {
+			http.Error(w, "failed to update issue", http.StatusInternalServerError)
+			return
+		}
+		if !updated {
+			http.Error(w, "issue changed, refresh and try again", http.StatusConflict)
+			return
+		}
+		if enteringReviewFrom != nil && issue.AssigneeAgentID != nil && u.sched != nil {
+			go u.sched.WakeReviewer(*issue.AssigneeAgentID, key)
+		}
 	case "toggle_stage":
 		stageID, _ := strconv.Atoi(r.FormValue("stage_id"))
 		status := r.FormValue("status")
