@@ -1997,3 +1997,40 @@ func TestChildrenWithCompletionComments(t *testing.T) {
 		t.Error("expected non-empty excerpt")
 	}
 }
+
+func TestCheckoutIssue_EmptyBody(t *testing.T) {
+	d := testDB(t)
+	hub := NewSSEHub()
+	defer hub.Close()
+	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+
+	_, agentKey := createAgentWithKey(t, d, "Agent", "agent", "backend")
+
+	issue := &models.Issue{Key: "SO-1", Title: "T", Status: "todo", AssigneeAgentID: nil}
+	d.CreateIssue(issue)
+
+	req := httptest.NewRequest("POST", "/api/v1/issues/SO-1/checkout", nil)
+	req.Header.Set("Authorization", "Bearer "+agentKey)
+	req.SetPathValue("key", "SO-1")
+	w := httptest.NewRecorder()
+	api.Auth(api.CheckoutIssue)(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("empty body status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+	}
+
+	// Malformed JSON should still be rejected with 400.
+	issue2 := &models.Issue{Key: "SO-2", Title: "T2", Status: "todo", AssigneeAgentID: nil}
+	d.CreateIssue(issue2)
+
+	badReq := httptest.NewRequest("POST", "/api/v1/issues/SO-2/checkout", strings.NewReader("{"))
+	badReq.Header.Set("Authorization", "Bearer "+agentKey)
+	badReq.Header.Set("Content-Type", "application/json")
+	badReq.SetPathValue("key", "SO-2")
+	badW := httptest.NewRecorder()
+	api.Auth(api.CheckoutIssue)(badW, badReq)
+
+	if badW.Code != http.StatusBadRequest {
+		t.Errorf("malformed body status = %d, want 400", badW.Code)
+	}
+}
