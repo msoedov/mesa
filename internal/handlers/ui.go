@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html/template"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -920,7 +921,7 @@ func (u *UI) AgentDetail(w http.ResponseWriter, r *http.Request) {
 func parseDailyLimits(tokenLimit, costLimit string) (tokens int64, cost float64, err error) {
 	tokens, tokErr := strconv.ParseInt(tokenLimit, 10, 64)
 	cost, costErr := strconv.ParseFloat(costLimit, 64)
-	if tokErr != nil || costErr != nil || tokens < 0 || !(cost >= 0) {
+	if tokErr != nil || costErr != nil || tokens < 0 || math.IsNaN(cost) || math.IsInf(cost, 0) || cost < 0 {
 		return 0, 0, errors.New("daily limits must be non-negative numbers (0 = unlimited)")
 	}
 	return tokens, cost, nil
