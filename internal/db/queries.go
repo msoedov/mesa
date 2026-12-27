@@ -434,6 +434,21 @@ func (d *DB) ListActiveIssueTitles() ([]IssueTitleRow, error) {
 	return out, rows.Err()
 }
 
+// MoveParentToReviewIfReady checks the child relationship, siblings and parent
+// status in one write. Only one concurrent finisher can advance the parent.
+func (d *DB) MoveParentToReviewIfReady(parentKey, childKey string) (bool, error) {
+	result, err := d.Exec(`UPDATE issues AS parent SET status='in_review', updated_at=?
+		WHERE parent.key=? AND parent.status='in_progress'
+		AND EXISTS (SELECT 1 FROM issues WHERE key=? AND parent_issue_key=parent.key)
+		AND NOT EXISTS (SELECT 1 FROM issues WHERE parent_issue_key=parent.key
+			AND status NOT IN ('in_review', 'done'))`, time.Now().UTC(), parentKey, childKey)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n > 0, err
+}
+
 func (d *DB) GetChildIssues(parentKey string) ([]models.Issue, error) {
 	rows, err := d.Query(fmt.Sprintf(`SELECT %s
 		FROM issues i LEFT JOIN agents a ON i.assignee_agent_id = a.id

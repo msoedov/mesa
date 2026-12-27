@@ -237,6 +237,7 @@ func (a *API) UpdateIssue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	previousStatus := issue.Status
 	oldAssigneeID := issue.AssigneeAgentID
 
 	if body.Status != "" {
@@ -281,6 +282,8 @@ func (a *API) UpdateIssue(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	reviewParentIfReady(a.db, a.sse, issue, previousStatus)
 
 	// Re-fetch to get joined fields (AssigneeName, AssigneeSlug)
 	if updated, err := a.db.GetIssue(key); err == nil {
