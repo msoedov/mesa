@@ -30,7 +30,7 @@ func (s *Scheduler) execDryRun(ctx context.Context, agent *models.Agent, apiKey,
 	envelope, _ := json.Marshal(map[string]any{
 		"type":      "dry_run",
 		"run_id":    runID,
-		"agent":    agent.Name,
+		"agent":     agent.Name,
 		"model":     agent.Model,
 		"issue_key": issueKey,
 		"prompt":    prompt,

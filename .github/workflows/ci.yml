@@ -16,6 +16,15 @@ jobs:
         with:
           go-version: "1.26"
 
+      - name: Check formatting
+        run: |
+          files="$(gofmt -l cmd internal static)"
+          if [ -n "$files" ]; then
+            echo "Not formatted. Run: gofmt -w cmd internal static"
+            echo "$files"
+            exit 1
+          fi
+
       - name: Build
         run: go build ./...
 

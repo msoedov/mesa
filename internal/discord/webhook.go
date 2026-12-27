@@ -20,10 +20,10 @@ type Notifier struct {
 
 // Message represents a Discord webhook message payload
 type Message struct {
-	Content string      `json:"content,omitempty"`
-	Embeds  []Embed     `json:"embeds,omitempty"`
-	Username string     `json:"username,omitempty"`
-	AvatarURL string    `json:"avatar_url,omitempty"`
+	Content   string  `json:"content,omitempty"`
+	Embeds    []Embed `json:"embeds,omitempty"`
+	Username  string  `json:"username,omitempty"`
+	AvatarURL string  `json:"avatar_url,omitempty"`
 }
 
 // Embed represents a Discord embed
@@ -145,8 +145,8 @@ func (n *Notifier) SendWorkBlockApproval(blockID, title, goal, transition string
 // SendWorkBlockApprovalWithContext sends a work block approval message with context support
 func (n *Notifier) SendWorkBlockApprovalWithContext(ctx context.Context, blockID, title, goal, transition string) error {
 	fields := map[string]string{
-		"Block ID":   blockID,
-		"Status":    transition,
+		"Block ID": blockID,
+		"Status":   transition,
 	}
 
 	return n.SendFormattedMessageWithContext(ctx, title, goal, fields)

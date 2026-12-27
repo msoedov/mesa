@@ -1,8 +1,8 @@
 package db
 
 import (
-	"testing"
 	"github.com/msoedov/mesa/internal/models"
+	"testing"
 )
 
 func TestApexBlockCRUD(t *testing.T) {

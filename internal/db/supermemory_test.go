@@ -77,4 +77,3 @@ func TestSupermemoryEventsRoundtrip(t *testing.T) {
 		t.Errorf("today recalls: want 2, got %d", today.Recalls)
 	}
 }
-

@@ -149,7 +149,7 @@ func TestRunDetail_Breadcrumb_NoParent(t *testing.T) {
 	// Actually, there's also a link in the H1 tag, so we should be careful.
 	// But /issues/SO-200 should be there.
 	// Let's count how many times SO-200 appears or something.
-	
+
 	// Better: check that no other issue keys are present.
 	if strings.Contains(body, "SO-100") || strings.Contains(body, "SO-101") {
 		t.Error("body contains unrelated issue keys")

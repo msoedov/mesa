@@ -27,12 +27,12 @@ type PRInfo struct {
 
 // PRReviewData holds fetched review state for a single PR.
 type PRReviewData struct {
-	State            string // "open", "approved", "changes_requested", "mixed"
-	ApprovalCount    int
-	TotalReviews     int
-	HasBotBlock      bool   // CodeRabbit or Gemini has changes_requested
-	BotBlockers      []string
-	FetchedAt        time.Time
+	State         string // "open", "approved", "changes_requested", "mixed"
+	ApprovalCount int
+	TotalReviews  int
+	HasBotBlock   bool // CodeRabbit or Gemini has changes_requested
+	BotBlockers   []string
+	FetchedAt     time.Time
 }
 
 // gitHubToken returns the GitHub token from env, or "" if none.
@@ -128,8 +128,8 @@ func FetchPRReviews(pr PRInfo) PRInfo {
 	}
 
 	var reviews []struct {
-		State               string `json:"state"`
-		User                struct {
+		State string `json:"state"`
+		User  struct {
 			Login string `json:"login"`
 			Type  string `json:"type"`
 		} `json:"user"`

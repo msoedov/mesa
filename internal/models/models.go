@@ -146,27 +146,27 @@ const (
 )
 
 type Agent struct {
-	ID               string    `json:"id"`
-	Name             string    `json:"name"`
-	Slug             string    `json:"slug"`
-	ArchetypeSlug    string    `json:"archetype_slug"`
-	Model            string    `json:"model"`
-	Runner           string    `json:"runner"`
-	ApiKeyEnv        string    `json:"api_key_env"`
-	WorkingDir       string    `json:"working_dir"`
-	MaxTurns         int       `json:"max_turns"`
-	TimeoutSec       int       `json:"timeout_sec"`
-	HeartbeatEnabled bool      `json:"heartbeat_enabled"`
-	HeartbeatCron    string    `json:"heartbeat_cron"`
+	ID                   string    `json:"id"`
+	Name                 string    `json:"name"`
+	Slug                 string    `json:"slug"`
+	ArchetypeSlug        string    `json:"archetype_slug"`
+	Model                string    `json:"model"`
+	Runner               string    `json:"runner"`
+	ApiKeyEnv            string    `json:"api_key_env"`
+	WorkingDir           string    `json:"working_dir"`
+	MaxTurns             int       `json:"max_turns"`
+	TimeoutSec           int       `json:"timeout_sec"`
+	HeartbeatEnabled     bool      `json:"heartbeat_enabled"`
+	HeartbeatCron        string    `json:"heartbeat_cron"`
 	ChromeEnabled        bool      `json:"chrome_enabled"`
 	DisableSlashCommands bool      `json:"disable_slash_commands"`
 	DisableSkills        bool      `json:"disable_skills"`
 	DisallowedTools      []string  `json:"disallowed_tools"`
-	ReportsTo        *string   `json:"reports_to"`
-	ReviewAgentID    *string   `json:"review_agent_id"`
-	Active           bool      `json:"active"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	ReportsTo            *string   `json:"reports_to"`
+	ReviewAgentID        *string   `json:"review_agent_id"`
+	Active               bool      `json:"active"`
+	CreatedAt            time.Time `json:"created_at"`
+	UpdatedAt            time.Time `json:"updated_at"`
 }
 
 type Issue struct {
@@ -218,20 +218,20 @@ type Run struct {
 // RunEvaluation combines Approach A (judge rubric) and Approach B (trajectory signature).
 // One row per run, keyed by run_id. fidelity/scope_drift/etc. may be empty when judge is disabled or failed.
 type RunEvaluation struct {
-	RunID                   string    `json:"run_id"`
-	Fidelity                *float64  `json:"fidelity,omitempty"`
-	ScopeDrift              string    `json:"scope_drift,omitempty"`
-	MissedCriteria          []string  `json:"missed_criteria,omitempty"`
-	UnrequestedChanges      []string  `json:"unrequested_changes,omitempty"`
-	Confidence              *float64  `json:"confidence,omitempty"`
-	JudgeModel              string    `json:"judge_model,omitempty"`
-	JudgeError              string    `json:"judge_error,omitempty"`
-	NReadsBeforeFirstWrite  int       `json:"n_reads_before_first_write"`
-	NRetries                int       `json:"n_retries"`
-	NToolKinds              int       `json:"n_tool_kinds"`
-	TimeToFirstEditMs       int       `json:"time_to_first_edit_ms"`
-	EscalationCount         int       `json:"escalation_count"`
-	CreatedAt               time.Time `json:"created_at"`
+	RunID                  string    `json:"run_id"`
+	Fidelity               *float64  `json:"fidelity,omitempty"`
+	ScopeDrift             string    `json:"scope_drift,omitempty"`
+	MissedCriteria         []string  `json:"missed_criteria,omitempty"`
+	UnrequestedChanges     []string  `json:"unrequested_changes,omitempty"`
+	Confidence             *float64  `json:"confidence,omitempty"`
+	JudgeModel             string    `json:"judge_model,omitempty"`
+	JudgeError             string    `json:"judge_error,omitempty"`
+	NReadsBeforeFirstWrite int       `json:"n_reads_before_first_write"`
+	NRetries               int       `json:"n_retries"`
+	NToolKinds             int       `json:"n_tool_kinds"`
+	TimeToFirstEditMs      int       `json:"time_to_first_edit_ms"`
+	EscalationCount        int       `json:"escalation_count"`
+	CreatedAt              time.Time `json:"created_at"`
 }
 
 type Comment struct {
