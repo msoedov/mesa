@@ -204,3 +204,36 @@ func TestRunDetail_Breadcrumb_NoIssue(t *testing.T) {
 		t.Error("body missing 'Run' text")
 	}
 }
+
+func TestRunDetail_CodexOutput(t *testing.T) {
+	d := testDB(t)
+	ui := testUI(t, d)
+	agent := &models.Agent{Name: "Codex", Slug: "codex", Runner: "codex"}
+	if err := d.CreateAgent(agent); err != nil {
+		t.Fatal(err)
+	}
+
+	const stdout = `CLI warning
+{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"go test ./... && go vet ./..."}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"go test ./... && go vet ./...","aggregated_output":"verbose output","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Checked <main>."}}`
+	run := &models.Run{AgentID: agent.ID, Status: models.RunStatusCompleted, Stdout: stdout}
+	if err := d.CreateRun(run); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/runs/"+run.ID, nil)
+	req.SetPathValue("id", run.ID)
+	w := httptest.NewRecorder()
+	ui.RunDetail(w, req)
+
+	body := w.Body.String()
+	for _, want := range []string{"CLI warning", "go test ./... &amp;&amp; go vet ./...", "Checked &lt;main&gt;."} {
+		if n := strings.Count(body, want); n != 1 {
+			t.Errorf("found %q %d times in run output, want once", want, n)
+		}
+	}
+	if strings.Contains(body, "verbose output") {
+		t.Error("unexpected command output in formatted view")
+	}
+}
