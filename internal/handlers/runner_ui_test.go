@@ -97,6 +97,46 @@ func TestAgentUI_CreateDryRunAgent(t *testing.T) {
 	}
 }
 
+func getPage(h http.HandlerFunc, slug string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("GET", "/", nil)
+	req.SetPathValue("slug", slug)
+	w := httptest.NewRecorder()
+	h(w, req)
+	return w
+}
+
+func TestAgentUI_FormsOfferDryRun(t *testing.T) {
+	ui, _ := newTestUI(t)
+	addAgent(t, ui, "eng", "backend")
+	dry := addAgent(t, ui, "dry", "backend")
+	dry.Runner, dry.Model = models.RunnerDryRun, "dry_run"
+	if err := ui.db.UpdateAgent(dry); err != nil {
+		t.Fatal(err)
+	}
+	option := `<option value="dry_run"`
+
+	create := getPage(ui.ListAgents, "")
+	if create.Code != http.StatusOK || !strings.Contains(create.Body.String(), option) {
+		t.Errorf("create form: status = %d, dry_run option present = %v",
+			create.Code, strings.Contains(create.Body.String(), option))
+	}
+
+	edit := getPage(ui.AgentDetail, "eng")
+	if edit.Code != http.StatusOK || !strings.Contains(edit.Body.String(), option) {
+		t.Errorf("edit form: status = %d, dry_run option present = %v",
+			edit.Code, strings.Contains(edit.Body.String(), option))
+	}
+	if strings.Contains(edit.Body.String(), option+" selected") {
+		t.Error("edit form of a claude_code agent preselects dry_run")
+	}
+
+	// The option is the one that is selected for an agent that uses it.
+	edit = getPage(ui.AgentDetail, "dry")
+	if !strings.Contains(edit.Body.String(), option+" selected") {
+		t.Error("edit form of a dry_run agent does not preselect dry_run")
+	}
+}
+
 func TestWakeReviewerForIssue(t *testing.T) {
 	ui, sse := newTestUI(t)
 	ceo, eng := addAgent(t, ui, "ceo", "ceo"), addAgent(t, ui, "eng", "backend")
