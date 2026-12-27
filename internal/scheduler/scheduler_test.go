@@ -635,6 +635,9 @@ func TestCodexDispatch(t *testing.T) {
 	if !strings.Contains(out, "--sandbox workspace-write -c sandbox_workspace_write.network_access=true") {
 		t.Errorf("expected sandbox with network access in args, got: %s", out)
 	}
+	if !strings.Contains(out, `-c approval_policy="never"`) {
+		t.Errorf("expected explicit approval_policy=\"never\" in args, got: %s", out)
+	}
 	if !strings.Contains(out, "--json") {
 		t.Errorf("expected --json in args, got: %s", out)
 	}

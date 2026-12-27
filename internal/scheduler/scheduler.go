@@ -508,6 +508,7 @@ func (s *Scheduler) execCodex(ctx context.Context, agent *models.Agent, apiKey, 
 		"--sandbox", "workspace-write",
 		// Agents report status through the mesa API on localhost.
 		"-c", "sandbox_workspace_write.network_access=true",
+		"-c", `approval_policy="never"`,
 		"--json",
 	}
 	if agent.Model != "" && agent.Model != "default" {
