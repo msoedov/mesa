@@ -631,26 +631,37 @@ func TestGetChildIssues(t *testing.T) {
 }
 
 func TestNextIssueKey(t *testing.T) {
-	d := testDB(t)
-
-	// Empty db
-	key, err := d.NextIssueKey()
-	if err != nil {
-		t.Fatalf("next key: %v", err)
+	tests := []struct {
+		name, prefix string
+		keys         []string
+		want         string
+	}{
+		{"empty database", "SO", nil, "SO-1"},
+		{"highest number", "SO", []string{"SO-1", "SO-5"}, "SO-6"},
+		{"saved prefix", "PRJ", []string{"PRJ-9", "PRJ-10"}, "PRJ-11"},
+		{"changed prefix", "PRJ", []string{"SO-20", "PRJ-4"}, "PRJ-21"},
+		{"prefix with a number and a hyphen", "V2-WEB", []string{"V2-WEB-3"}, "V2-WEB-4"},
+		{"no prefix saved", " ", []string{"SO-3"}, "SO-4"},
 	}
-	if key != "SO-1" {
-		t.Errorf("got %q, want SO-1", key)
-	}
-
-	d.CreateIssue(makeIssue("SO-1"))
-	d.CreateIssue(makeIssue("SO-5"))
-
-	key2, err := d.NextIssueKey()
-	if err != nil {
-		t.Fatalf("next key: %v", err)
-	}
-	if key2 != "SO-6" {
-		t.Errorf("got %q, want SO-6", key2)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := testDB(t)
+			if err := d.SetSetting("issue_prefix", tt.prefix); err != nil {
+				t.Fatal(err)
+			}
+			for _, key := range tt.keys {
+				if err := d.CreateIssue(makeIssue(key)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := d.NextIssueKey()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
