@@ -380,6 +380,12 @@ func TestBuildTaskPrompt(t *testing.T) {
 	if !strings.Contains(prompt, "SO API") {
 		t.Error("prompt missing API ref")
 	}
+	if !strings.Contains(prompt, "leave the changes reviewable in the shared working tree") {
+		t.Error("worker prompt should allow review without GitHub CLI")
+	}
+	if !strings.Contains(prompt, `Do not leave the issue "in_progress" or mark it "blocked" solely because a PR cannot be created`) {
+		t.Error("worker prompt should not block finished work only because a PR cannot be created")
+	}
 }
 
 func TestBuildTaskPromptReviewer(t *testing.T) {
@@ -395,8 +401,12 @@ func TestBuildTaskPromptReviewer(t *testing.T) {
 		{eng, false},
 		{&models.Agent{ID: "ceo", ArchetypeSlug: "ceo"}, false},
 	} {
-		if got := strings.Contains(s.buildTaskPrompt(tt.agent, issue), "You are the REVIEWER"); got != tt.want {
+		prompt := s.buildTaskPrompt(tt.agent, issue)
+		if got := strings.Contains(prompt, "You are the REVIEWER"); got != tt.want {
 			t.Errorf("%s: reviewer prompt = %v, want %v", tt.agent.ID, got, tt.want)
+		}
+		if tt.want && !strings.Contains(prompt, "review the shared working tree and do not require a PR URL") {
+			t.Errorf("%s: reviewer prompt should allow review without GitHub CLI", tt.agent.ID)
 		}
 	}
 }
@@ -443,6 +453,9 @@ func TestBuildHeartbeatPrompt(t *testing.T) {
 	}
 	if !strings.Contains(prompt, "SO-1") {
 		t.Error("prompt missing inbox item")
+	}
+	if !strings.Contains(prompt, "leave the changes reviewable in the shared working tree") {
+		t.Error("heartbeat prompt should allow review without GitHub CLI")
 	}
 }
 

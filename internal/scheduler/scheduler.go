@@ -1100,6 +1100,7 @@ const reviewerRules = `RULES:
   - Work passes: {"status":"done"}. This hands the issue to the next reviewer, even if it is already "done".
   - Changes needed: {"status":"in_progress"} with what to fix. This wakes the assignee.
   - Cannot be verified: {"status":"blocked"} with the reason.
+- If no PR was created because GitHub CLI or GitHub access is unavailable, or the repository has no GitHub remote, review the shared working tree and do not require a PR URL.
 - If the issue says no PR is needed, review the working tree and do not require one.`
 
 const workerRules = `RULES:
@@ -1107,7 +1108,9 @@ const workerRules = `RULES:
 - If you have a question or need clarification, post it as a comment on the ticket and mark the issue "blocked".
 - Always checkout the issue first, then do the work, then update status.
 - Write any documentation to the artifact-docs/ folder.
-- When your work is ready for review: create a PR (gh pr create --fill), then mark the issue "done" with the PR URL in your comment.
+- When your work is ready for review, create a PR (gh pr create --fill) when GitHub CLI is available and authenticated and the repository has a GitHub remote, then mark the issue "done" with the PR URL in your comment.
+- If GitHub CLI or GitHub access is unavailable, or the repository has no GitHub remote, leave the changes reviewable in the shared working tree and mark the issue "done" with a brief comment explaining why no PR was created.
+- Do not leave the issue "in_progress" or mark it "blocked" solely because a PR cannot be created. Mark it blocked only if the work itself cannot be completed or made reviewable.
 - Do NOT merge PRs yourself. The QA agent will run gates and merge when approved.
 - Use the wiki for durable shared knowledge (runbooks, decisions, onboarding). Use issue comments for task-specific progress.
 
