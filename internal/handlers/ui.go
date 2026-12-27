@@ -99,11 +99,21 @@ func (u *UI) Dashboard(w http.ResponseWriter, r *http.Request) {
 		alignmentScore = (alignedWorkBlocks * 100) / totalWorkBlocks
 	}
 
+	var hasCEO, ceoRunning bool
+	for _, agent := range agents {
+		if agent.ArchetypeSlug == "ceo" {
+			hasCEO = true
+			ceoRunning = ceoRunning || runningAgents[agent.ID]
+		}
+	}
+
 	data := map[string]any{
 		"Stats":          stats,
 		"Issues":         issues,
 		"Agents":         agents,
 		"RunningAgents":  runningAgents,
+		"HasCEO":         hasCEO,
+		"CEORunning":     ceoRunning,
 		"AlignmentScore": alignmentScore,
 		"IsPaused":       u.IsPaused(),
 	}
