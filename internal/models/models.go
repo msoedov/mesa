@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -97,6 +98,39 @@ func IsValidModelForRunner(runner, model string) bool {
 		return model == "" || strings.Contains(model, "/")
 	}
 	return slices.Contains(RunnerModels[runner], model)
+}
+
+var modelRequest = regexp.MustCompile(`(?i)\buse model[ :]+([a-z0-9][a-z0-9./:_-]*)`)
+
+// RequestedModel returns the model that text asks for with "use model X", or ""
+// if it asks for none or the runner lacks it. A short name such as "luna" works
+// when exactly one of the runner's models ends in it.
+func RequestedModel(runner, text string) string {
+	m := modelRequest.FindStringSubmatch(text)
+	if m == nil {
+		return ""
+	}
+	name := strings.ToLower(strings.TrimRight(m[1], ".:"))
+	if runner == RunnerOpenCode {
+		// OpenCode model IDs are case-sensitive and always contain a slash.
+		if name = strings.TrimRight(m[1], ".:"); IsValidModelForRunner(runner, name) {
+			return name
+		}
+		return ""
+	}
+	var matches []string
+	for _, model := range RunnerModels[runner] {
+		if model == name {
+			return model
+		}
+		if strings.HasSuffix(model, "-"+name) {
+			matches = append(matches, model)
+		}
+	}
+	if len(matches) == 1 {
+		return matches[0]
+	}
+	return ""
 }
 
 // DefaultModel is empty for runners that pick their own model.

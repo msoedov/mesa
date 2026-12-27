@@ -268,7 +268,9 @@ Flags are checked at startup and gate the initialization of each subsystem. A fl
 
 ## Runners
 
-Mesa harnesses existing agent CLIs instead of calling models itself. Each agent is assigned a runner that controls which CLI executes its prompts. Set the runner and model per-agent in the dashboard.
+Mesa harnesses existing agent CLIs instead of calling models itself. Each agent is assigned a runner that controls which CLI executes its prompts. Set the runner and model per-agent in the dashboard. To pick a model for one task, write `use model <name>` in the issue (for example `use model luna`); its sub-issues follow it.
+
+Mesa listens on `127.0.0.1` only. Set `HOST=0.0.0.0` to reach it from other machines, and turn on `--auth` if you do.
 
 | Runner | CLI |
 |--------|--------|

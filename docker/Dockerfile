@@ -62,6 +62,8 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 USER so
 WORKDIR /workspace
+# The published port must reach the server from outside the container.
+ENV HOST=0.0.0.0
 EXPOSE 3001
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

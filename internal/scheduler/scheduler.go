@@ -195,6 +195,9 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		agent.Runner = s.runnerOverride
 		agent.Model = s.modelOverride
 	}
+	if model := s.requestedModel(issueKey, agent.Runner); model != "" {
+		agent.Model = model
+	}
 
 	runID := uuid.New().String()
 
@@ -263,6 +266,8 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		var stdout string
 		var err error
 		diffBase := "HEAD"
+		// Untracked files that predate the run are the user's and stay out of its diff.
+		var preexisting map[string]bool
 		runner := agent.Runner
 		if runner == "" {
 			runner = "claude_code"
@@ -276,8 +281,14 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		} else if issueKey != "" && runner != models.RunnerNoop && runner != models.RunnerDryRun {
 			var dir string
 			if dir, diffBase, err = s.issueWorktree(agent.WorkingDir, issueKey); err == nil {
+				// A mesa worktree starts clean, so all its untracked files are the agents'.
+				if dir == agent.WorkingDir {
+					preexisting = untrackedFiles(dir)
+				}
 				agent.WorkingDir = dir
 			}
+		} else {
+			preexisting = untrackedFiles(agent.WorkingDir)
 		}
 		if err == nil {
 			switch runner {
@@ -350,7 +361,7 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		}
 
 		// Capture git diff
-		diff := captureGitDiff(agent.WorkingDir, diffBase)
+		diff := captureGitDiff(agent.WorkingDir, diffBase, preexisting)
 
 		completedAt := time.Now()
 		completedRun := models.Run{
@@ -719,6 +730,7 @@ BACKLOG FILE (artifact-docs/backlog.md):
 INSTRUCTIONS FOR BACKLOG:
 - Create issues from each item in the backlog file using the API.
 - Assign each issue to the appropriate agent based on the item's scope.
+- If an item says "use model X", keep that phrase in the description of every issue you create for it.
 - After creating all issues, delete the backlog file to avoid duplicates.
 `, strings.TrimSpace(string(data)))
 }
@@ -1333,7 +1345,50 @@ func parseTokenUsage(stdout string) tokenUsage {
 	return usage
 }
 
-func captureGitDiff(workingDir, base string) string {
+// requestedModel honors "use model X" in the issue, else in its top-level issue.
+func (s *Scheduler) requestedModel(issueKey, runner string) string {
+	if issueKey == "" {
+		return ""
+	}
+	if runner == "" {
+		runner = models.RunnerClaudeCode
+	}
+	issue, err := s.db.GetIssue(issueKey)
+	if err != nil {
+		return ""
+	}
+	if model := models.RequestedModel(runner, issue.Title+"\n"+issue.Description); model != "" {
+		return model
+	}
+	root, err := s.rootIssue(issueKey)
+	if err != nil {
+		return ""
+	}
+	return models.RequestedModel(runner, root.Title+"\n"+root.Description)
+}
+
+// untrackedFiles lists the non-ignored untracked files of workingDir's repo, relative to its root.
+func untrackedFiles(workingDir string) map[string]bool {
+	root, err := git(workingDir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil
+	}
+	cmd := exec.Command("git", "ls-files", "--others", "--exclude-standard", "-z")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	files := map[string]bool{}
+	for name := range strings.SplitSeq(string(out), "\x00") {
+		if name != "" {
+			files[name] = true
+		}
+	}
+	return files
+}
+
+func captureGitDiff(workingDir, base string, skip map[string]bool) string {
 	const maxDiffBytes = 100 * 1024
 
 	root, err := git(workingDir, "rev-parse", "--show-toplevel")
@@ -1353,7 +1408,7 @@ func captureGitDiff(workingDir, base string) string {
 		untracked.Dir = root
 		if files, err := untracked.Output(); err == nil {
 			for name := range strings.SplitSeq(string(files), "\x00") {
-				if name == "" {
+				if name == "" || skip[name] {
 					continue
 				}
 				// Diff each new path against an empty file without staging it.

@@ -86,7 +86,7 @@ func TestIssueWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := captureGitDiff(dir, base); !strings.Contains(diff, "+two") {
+	if diff := captureGitDiff(dir, base, nil); !strings.Contains(diff, "+two") {
 		t.Errorf("diff = %q, want committed change", diff)
 	}
 	if status, _ := git(repo, "status", "--porcelain"); status != "" {
@@ -116,7 +116,7 @@ func TestCaptureGitDiffIncludesUntrackedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	diff := captureGitDiff(filepath.Join(repo, "sub"), "HEAD")
+	diff := captureGitDiff(filepath.Join(repo, "sub"), "HEAD", nil)
 	for _, line := range []string{"+changed tracked file", "+new root file", "+new nested file"} {
 		if !strings.Contains(diff, line) {
 			t.Errorf("diff does not include %q: %s", line, diff)
@@ -134,12 +134,30 @@ func TestCaptureGitDiffIncludesUntrackedFiles(t *testing.T) {
 	}
 }
 
+func TestCaptureGitDiffSkipsPreexistingUntrackedFiles(t *testing.T) {
+	repo := testRepo(t)
+	write := func(name, contents string) {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("local-creds.txt", "secret\n")
+	before := untrackedFiles(filepath.Join(repo, "sub"))
+	write("local-creds.txt", "secret, edited\n")
+	write("added.txt", "from the run\n")
+
+	diff := captureGitDiff(repo, "HEAD", before)
+	if !strings.Contains(diff, "+from the run") || strings.Contains(diff, "secret") {
+		t.Errorf("diff = %s", diff)
+	}
+}
+
 func TestCaptureGitDiffCapsUntrackedOutput(t *testing.T) {
 	repo := testRepo(t)
 	if err := os.WriteFile(filepath.Join(repo, "large.txt"), []byte(strings.Repeat("added line\n", 12000)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	diff := captureGitDiff(repo, "HEAD")
+	diff := captureGitDiff(repo, "HEAD", nil)
 	const marker = "\n... (truncated at 100KB)"
 	if len(diff) != 100*1024+len(marker) || !strings.HasSuffix(diff, marker) {
 		t.Errorf("diff length = %d, missing expected 100KB truncated diff", len(diff))
