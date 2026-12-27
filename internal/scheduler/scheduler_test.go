@@ -599,7 +599,7 @@ func TestWakeReviewerDifferentReviewer(t *testing.T) {
 }
 
 func TestCaptureGitDiffInvalidDir(t *testing.T) {
-	diff := captureGitDiff("/nonexistent/path", "HEAD")
+	diff := captureGitDiff("/nonexistent/path", "HEAD", nil)
 	if diff != "" {
 		t.Errorf("expected empty diff for invalid dir, got %q", diff)
 	}

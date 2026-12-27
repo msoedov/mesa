@@ -82,6 +82,7 @@ func main() {
 			fmt.Println("  wiki-search     Search wiki pages (usage: wiki-search <query>)")
 			fmt.Println("  worktrees       List or prune old mesa worktrees (usage: worktrees [prune])")
 			fmt.Println("  port            HTTP port (default: 3001, or PORT env)")
+			fmt.Println("  HOST env        Listen address (default: 127.0.0.1; 0.0.0.0 exposes the server to the network)")
 			os.Exit(0)
 		} else if arg == "doctor" {
 			runDoctor()
@@ -409,11 +410,12 @@ func main() {
 	if t := os.Getenv("DASHBOARD_TOKEN"); t != "" {
 		dashToken = t
 	}
-	handler := handlers.AccessLog(handlers.DashboardAuth(dashToken, mux))
+	// Refuse writes that a browser sends from another site. Agents and curl are unaffected.
+	handler := handlers.AccessLog(http.NewCrossOriginProtection().Handler(handlers.DashboardAuth(dashToken, mux)))
 
 	// HTTP server
 	srv := &http.Server{
-		Addr:         ":" + port,
+		Addr:         net.JoinHostPort(envOr("HOST", "127.0.0.1"), port),
 		Handler:      handler,
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 0, // disabled for SSE
