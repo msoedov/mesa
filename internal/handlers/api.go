@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -161,9 +162,11 @@ func (a *API) CheckoutIssue(w http.ResponseWriter, r *http.Request) {
 		AgentID          string   `json:"agentId"`
 		ExpectedStatuses []string `json:"expectedStatuses"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		jsonError(w, "invalid body", http.StatusBadRequest)
-		return
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			jsonError(w, "invalid body", http.StatusBadRequest)
+			return
+		}
 	}
 	if len(body.ExpectedStatuses) == 0 {
 		body.ExpectedStatuses = []string{"todo", "backlog"}

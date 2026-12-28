@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -419,7 +420,15 @@ func TestCreateIssueDuplicateDetection(t *testing.T) {
 
 // --- UI: issue creation error handling ---
 
-type stubSched struct{}
+type stubSched struct {
+	reviews chan [2]string
+}
+
+func (s *stubSched) WakeReviewer(agentID, issueKey string) {
+	if s.reviews != nil {
+		s.reviews <- [2]string{agentID, issueKey}
+	}
+}
 
 func (s *stubSched) WakeAgentHeartbeat(*models.Agent)    {}
 func (s *stubSched) CancelAudit(string) error            { return nil }
@@ -595,6 +604,53 @@ func TestCreateIssueUI_ACWarning_RendersOnListPage(t *testing.T) {
 	if !strings.Contains(body, "missing some standard acceptance criteria") {
 		t.Errorf("warning banner missing from list page body")
 	}
+}
+
+func TestUpdateIssueUIWakesReviewerOnlyOnEnteringReview(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ui, _ := newTestUI(t)
+		eng := addAgent(t, ui, "eng", "backend")
+		reviews := make(chan [2]string, 4)
+		ui.sched = &stubSched{reviews: reviews}
+		for key, assignee := range map[string]*string{"SO-1": &eng.ID, "SO-2": nil} {
+			issue := &models.Issue{Key: key, Title: "test", Status: models.StatusInProgress, AssigneeAgentID: assignee}
+			if err := ui.db.CreateIssue(issue); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		post := func(key, form string) {
+			t.Helper()
+			req := httptest.NewRequest(http.MethodPost, "/issues/"+key, strings.NewReader(form))
+			req.SetPathValue("key", key)
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("HX-Request", "true")
+			w := httptest.NewRecorder()
+			ui.IssueDetail(w, req)
+			if w.Code != http.StatusNoContent {
+				t.Fatalf("update %s: got %d, want 204", key, w.Code)
+			}
+			synctest.Wait()
+		}
+		post("SO-1", "status=in_review")
+		if len(reviews) != 1 {
+			t.Fatalf("got %d reviewer wakes, want 1", len(reviews))
+		}
+		if got := <-reviews; got != [2]string{eng.ID, "SO-1"} {
+			t.Fatalf("unexpected assignee and issue: %v", got)
+		}
+		post("SO-1", "status=in_review")
+		post("SO-1", "title=updated")
+		post("SO-2", "status=in_review")
+		if len(reviews) != 0 {
+			t.Errorf("got %d extra reviewer wakes", len(reviews))
+		}
+		post("SO-1", "status=in_progress")
+		post("SO-1", "status=in_review")
+		if len(reviews) != 1 {
+			t.Errorf("new review got %d wakes, want 1", len(reviews))
+		}
+	})
 }
 
 func TestUpdateIssueUI_ACWarning_RendersOnDetailPage(t *testing.T) {
@@ -1995,6 +2051,43 @@ func TestChildrenWithCompletionComments(t *testing.T) {
 	}
 	if results[0].Excerpt == "" {
 		t.Error("expected non-empty excerpt")
+	}
+}
+
+func TestCheckoutIssue_EmptyBody(t *testing.T) {
+	d := testDB(t)
+	hub := NewSSEHub()
+	defer hub.Close()
+	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+
+	_, agentKey := createAgentWithKey(t, d, "Agent", "agent", "backend")
+
+	issue := &models.Issue{Key: "SO-1", Title: "T", Status: "todo", AssigneeAgentID: nil}
+	d.CreateIssue(issue)
+
+	req := httptest.NewRequest("POST", "/api/v1/issues/SO-1/checkout", nil)
+	req.Header.Set("Authorization", "Bearer "+agentKey)
+	req.SetPathValue("key", "SO-1")
+	w := httptest.NewRecorder()
+	api.Auth(api.CheckoutIssue)(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("empty body status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+	}
+
+	// Malformed JSON should still be rejected with 400.
+	issue2 := &models.Issue{Key: "SO-2", Title: "T2", Status: "todo", AssigneeAgentID: nil}
+	d.CreateIssue(issue2)
+
+	badReq := httptest.NewRequest("POST", "/api/v1/issues/SO-2/checkout", strings.NewReader("{"))
+	badReq.Header.Set("Authorization", "Bearer "+agentKey)
+	badReq.Header.Set("Content-Type", "application/json")
+	badReq.SetPathValue("key", "SO-2")
+	badW := httptest.NewRecorder()
+	api.Auth(api.CheckoutIssue)(badW, badReq)
+
+	if badW.Code != http.StatusBadRequest {
+		t.Errorf("malformed body status = %d, want 400", badW.Code)
 	}
 }
 

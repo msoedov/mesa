@@ -34,6 +34,7 @@ type UI struct {
 	wake  func(agent *models.Agent, issue *models.Issue)
 	sched interface {
 		WakeAgentHeartbeat(agent *models.Agent)
+		WakeReviewer(agentID, issueKey string)
 		RunAudit(maxBlocks, maxIssues int, focus, runner, model string) (string, error)
 		CancelAudit(auditRunID string) error
 		DispatchCron(jobID string) (string, error)
@@ -45,6 +46,7 @@ type UI struct {
 
 func NewUI(database *db.DB, sse *SSEHub, tmpl *template.Template, wake func(*models.Agent, *models.Issue), sched interface {
 	WakeAgentHeartbeat(*models.Agent)
+	WakeReviewer(agentID, issueKey string)
 	RunAudit(int, int, string, string, string) (string, error)
 	CancelAudit(string) error
 	DispatchCron(string) (string, error)
@@ -684,7 +686,12 @@ func (u *UI) updateIssueUI(w http.ResponseWriter, r *http.Request, key string) {
 			}
 		}
 	default:
+		var enteringReviewFrom *string
 		if s := r.FormValue("status"); s != "" {
+			if s == models.StatusInReview && issue.Status != s {
+				previous := issue.Status
+				enteringReviewFrom = &previous
+			}
 			issue.Status = s
 		}
 		if t := r.FormValue("type"); t != "" {
@@ -699,7 +706,19 @@ func (u *UI) updateIssueUI(w http.ResponseWriter, r *http.Request, key string) {
 		if p, err := strconv.Atoi(r.FormValue("priority")); err == nil {
 			issue.Priority = p
 		}
-		u.db.UpdateIssue(issue)
+		// Only one of two concurrent submissions can move the issue into review.
+		updated, err := u.db.UpdateIssueIfStatus(issue, enteringReviewFrom)
+		if err != nil {
+			http.Error(w, "failed to update issue", http.StatusInternalServerError)
+			return
+		}
+		if !updated {
+			http.Error(w, "issue changed, refresh and try again", http.StatusConflict)
+			return
+		}
+		if enteringReviewFrom != nil && issue.AssigneeAgentID != nil && u.sched != nil {
+			go u.sched.WakeReviewer(*issue.AssigneeAgentID, key)
+		}
 	case "toggle_stage":
 		stageID, _ := strconv.Atoi(r.FormValue("stage_id"))
 		status := r.FormValue("status")
@@ -1933,6 +1952,9 @@ func formatStreamJSON(stdout, runStatus string) string {
 
 	var b strings.Builder
 	b.WriteString(`<div class="space-y-2 font-mono text-sm" id="stdout-content">`)
+	writeMessage := func(text string) {
+		fmt.Fprintf(&b, `<div class="border-l-2 border-indigo-500 pl-3 py-1 text-zinc-200 whitespace-pre-wrap">%s</div>`, template.HTMLEscapeString(text))
+	}
 
 	for _, line := range strings.Split(stdout, "\n") {
 		line = strings.TrimSpace(line)
@@ -1959,7 +1981,7 @@ func formatStreamJSON(stdout, runStatus string) string {
 						if bm, ok := block.(map[string]any); ok {
 							if bm["type"] == "text" {
 								text, _ := bm["text"].(string)
-								b.WriteString(fmt.Sprintf(`<div class="border-l-2 border-indigo-500 pl-3 py-1 text-zinc-200 whitespace-pre-wrap">%s</div>`, template.HTMLEscapeString(text)))
+								writeMessage(text)
 							} else if bm["type"] == "tool_use" {
 								name, _ := bm["name"].(string)
 								input, _ := json.MarshalIndent(bm["input"], "", "  ")
@@ -1979,12 +2001,24 @@ func formatStreamJSON(stdout, runStatus string) string {
 				dur, _ := result["duration_ms"].(float64)
 				b.WriteString(fmt.Sprintf(`<div class="mt-4 pt-3 border-t border-zinc-700 text-xs text-zinc-500 flex gap-4"><span>Cost: $%.4f</span><span>In: %.0f</span><span>Out: %.0f</span><span>Duration: %.1fs</span></div>`, cost, inputT, outputT, dur/1000))
 			}
+		case "item.completed": // Codex
+			item, _ := msg["item"].(map[string]any)
+			switch item["type"] {
+			case "agent_message":
+				if text, _ := item["text"].(string); text != "" {
+					writeMessage(text)
+				}
+			case "command_execution":
+				if command, _ := item["command"].(string); command != "" {
+					fmt.Fprintf(&b, `<div class="text-blue-400 whitespace-pre-wrap">$ %s</div>`, template.HTMLEscapeString(command))
+				}
+			}
 		// OpenCode event types
 		case "text":
 			if part, ok := msg["part"].(map[string]any); ok {
 				text, _ := part["text"].(string)
 				if text != "" {
-					b.WriteString(fmt.Sprintf(`<div class="border-l-2 border-indigo-500 pl-3 py-1 text-zinc-200 whitespace-pre-wrap">%s</div>`, template.HTMLEscapeString(text)))
+					writeMessage(text)
 				}
 			}
 		case "tool_use":
