@@ -29,6 +29,9 @@ func TestCreateAgentUI_ReviewerAndBudget(t *testing.T) {
 		{"negative cost", "&daily_cost_limit=-1", 400, "", false, 0, 0},
 		{"tokens not a number", "&daily_token_limit=many", 400, "", false, 0, 0},
 		{"cost NaN", "&daily_cost_limit=NaN", 400, "", false, 0, 0},
+		{"cost Inf", "&daily_cost_limit=Inf", 400, "", false, 0, 0},
+		{"cost Infinity", "&daily_cost_limit=Infinity", 400, "", false, 0, 0},
+		{"cost signed Inf", "&daily_cost_limit=%2BInf", 400, "", false, 0, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
