@@ -868,15 +868,9 @@ func (u *UI) createAgentUI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := u.db.CreateAgent(agent); err != nil {
+	if err := u.db.CreateAgentWithBudget(agent, tokens, cost); err != nil {
 		http.Error(w, "failed to create agent", http.StatusInternalServerError)
 		return
-	}
-	if tokens > 0 || cost > 0 {
-		if err := u.db.SetBudget(agent.ID, tokens, cost); err != nil {
-			http.Error(w, "agent created, but its budget was not saved", http.StatusInternalServerError)
-			return
-		}
 	}
 
 	// SSE broadcast

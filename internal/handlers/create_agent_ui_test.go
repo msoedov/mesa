@@ -72,3 +72,39 @@ func TestCreateAgentUI_ReviewerAndBudget(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateAgentUI_BudgetFailureRollsBackAgent(t *testing.T) {
+	ui, _ := newTestUI(t)
+	// Force the budget insert to fail while the agent insert itself succeeds.
+	if _, err := ui.db.Exec(`CREATE TRIGGER reject_budget BEFORE INSERT ON budget_policies
+		BEGIN SELECT RAISE(ABORT, 'budget write failed'); END`); err != nil {
+		t.Fatal(err)
+	}
+	form := "name=budgeted&daily_token_limit=5000&daily_cost_limit=1.5"
+	w := postForm(ui.ListAgents, "", form)
+	if w.Code != 500 {
+		t.Fatalf("code %d, want 500: %s", w.Code, w.Body)
+	}
+	if _, err := ui.db.GetAgentBySlug("budgeted"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("failed budget write left an agent (err %v)", err)
+	}
+	// The same form can succeed after removing the failure, with the requested budget.
+	if _, err := ui.db.Exec(`DROP TRIGGER reject_budget`); err != nil {
+		t.Fatal(err)
+	}
+	w = postForm(ui.ListAgents, "", form)
+	if w.Code != 303 {
+		t.Fatalf("retry code %d, want 303: %s", w.Code, w.Body)
+	}
+	a, err := ui.db.GetAgentBySlug("budgeted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget, err := ui.db.GetBudgetPolicy(a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.Active || budget.DailyTokenLimit != 5000 || budget.DailyCostLimit != 1.5 {
+		t.Fatalf("agent active=%v, budget %+v", a.Active, budget)
+	}
+}
