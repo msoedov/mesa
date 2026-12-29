@@ -830,23 +830,23 @@ func runWorktrees(dbPath string, args []string) {
 	}
 	defer database.Close()
 
-	issueOpen := func(key string) (bool, bool, error) {
+	issueOpen := func(key string) (string, bool, error) {
 		issue, err := database.GetIssue(key)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				return false, false, nil
+				return "", false, nil
 			}
 			// Some DB layers may wrap the message; be conservative only on real errors.
 			if err.Error() == "sql: no rows in result set" {
-				return false, false, nil
+				return "", false, nil
 			}
-			return false, false, err
+			return "", false, err
 		}
 		switch issue.Status {
 		case models.StatusDone, models.StatusCancelled, models.StatusWontDo:
-			return false, true, nil
+			return issue.ID, false, nil
 		default:
-			return true, true, nil
+			return issue.ID, true, nil
 		}
 	}
 

@@ -293,19 +293,19 @@ func TestPruneWorktrees(t *testing.T) {
 	}
 
 	home := os.Getenv("HOME")
-	issueOpen := func(key string) (bool, bool, error) {
+	issueOpen := func(key string) (string, bool, error) {
 		iss, err := d.GetIssue(key)
 		if err != nil {
 			if err.Error() == "sql: no rows in result set" {
-				return false, false, nil
+				return "", false, nil
 			}
-			return false, false, err
+			return "", false, err
 		}
 		switch iss.Status {
 		case models.StatusDone, models.StatusCancelled, models.StatusWontDo:
-			return false, true, nil
+			return iss.ID, false, nil
 		default:
-			return true, true, nil
+			return iss.ID, true, nil
 		}
 	}
 
@@ -379,5 +379,102 @@ func TestPruneWorktrees(t *testing.T) {
 	}
 	if _, err := os.Stat(openPath); err != nil {
 		t.Fatalf("open-issue worktree should remain: %v", err)
+	}
+}
+
+// closedIssues looks up issues in d and reports all of them as closed.
+func closedIssues(d *db.DB) func(key string) (string, bool, error) {
+	return func(key string) (string, bool, error) {
+		iss, err := d.GetIssue(key)
+		if err != nil {
+			return "", false, nil
+		}
+		return iss.ID, false, nil
+	}
+}
+
+func TestPruneWorktreesKeepsOtherProjects(t *testing.T) {
+	repo := testRepo(t)
+	d := testDB(t)
+	other, err := db.Open(filepath.Join(t.TempDir(), "other.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+
+	// Both projects have an SO-1. Only the one in d is closed.
+	addIssue(t, d, "SO-1", nil)
+	addIssue(t, other, "SO-1", nil)
+	own, _, err := New(d, 9001).issueWorktree(repo, "SO-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, _, err := New(other, 9001).issueWorktree(repo, "SO-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pruned, skipped, err := PruneWorktrees(os.Getenv("HOME"), closedIssues(d))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pruned) != 1 || pruned[0].Path != own {
+		t.Errorf("pruned = %+v, want only %s", pruned, own)
+	}
+	if len(skipped) != 1 || skipped[0].Path != theirs {
+		t.Errorf("skipped = %+v, want only %s", skipped, theirs)
+	}
+	if _, err := os.Stat(theirs); err != nil {
+		t.Errorf("worktree of the other project is gone: %v", err)
+	}
+}
+
+func TestPruneWorktreesMatchesIssueID(t *testing.T) {
+	tests := []struct {
+		name, dir, branch string
+		want              bool
+	}{
+		{"same issue", "SO-1-0a1b2c3d", "mesa/SO-1-0a1b2c3d", true},
+		{"key with more dashes", "MY-APP-1-4e5f6071", "mesa/MY-APP-1-4e5f6071", true},
+		{"another ID", "SO-1-99999999", "mesa/SO-1-99999999", false},
+		{"another key's ID", "SO-1-4e5f6071", "mesa/SO-1-4e5f6071", false},
+		{"uppercase ID", "SO-1-0A1B2C3D", "mesa/SO-1-0A1B2C3D", false},
+		{"lowercase key", "so-1-0a1b2c3d", "mesa/so-1-0a1b2c3d", false},
+		{"no ID", "SO-1", "mesa/SO-1", false},
+		{"short ID", "SO-1-0a1b2c3", "mesa/SO-1-0a1b2c3", false},
+		{"long ID", "SO-1-0a1b2c3d4", "mesa/SO-1-0a1b2c3d4", false},
+		{"ID only in the branch", "moved", "mesa/SO-1-0a1b2c3d", true},
+		{"another ID in the branch", "moved", "mesa/SO-1-99999999", false},
+		{"another ID, matching branch", "SO-1-99999999", "mesa/SO-1-0a1b2c3d", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := testRepo(t)
+			d := testDB(t)
+			for key, id := range map[string]string{
+				"SO-1":     "0a1b2c3d-0000-4000-8000-000000000000",
+				"MY-APP-1": "4e5f6071-0000-4000-8000-000000000000",
+			} {
+				if err := d.CreateIssue(&models.Issue{ID: id, Key: key, Title: key, Status: "done"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			home := os.Getenv("HOME")
+			path := filepath.Join(home, ".mesa", "worktrees", "repo", tt.dir)
+			if _, err := git(repo, "worktree", "add", "-b", tt.branch, path); err != nil {
+				t.Fatal(err)
+			}
+
+			pruned, skipped, err := PruneWorktrees(home, closedIssues(d))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(pruned) == 1; got != tt.want || len(pruned)+len(skipped) != 1 {
+				t.Errorf("pruned = %+v, skipped = %+v, want pruned %v", pruned, skipped, tt.want)
+			}
+			if _, err := os.Stat(path); os.IsNotExist(err) != tt.want {
+				t.Errorf("stat = %v, want removed %v", err, tt.want)
+			}
+		})
 	}
 }
