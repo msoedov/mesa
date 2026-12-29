@@ -1118,21 +1118,21 @@ WIKI GUIDELINES:
 - Prefer wiki pages over artifact-docs for knowledge that applies across issues.`
 
 const workerAPIRef = `SO API (Authorization: Bearer $MESA_API_KEY):
-  GET    $MESA_API_URL/api/v1/inbox                              - your assigned issues
-  GET    $MESA_API_URL/api/v1/issues/{key}                       - issue detail + comments
-  POST   $MESA_API_URL/api/v1/issues/{key}/checkout              - claim issue
-  PATCH  $MESA_API_URL/api/v1/issues/{key}                       - update status, comment, or reassignment ({"status":"...","comment":"...","assignee_slug":"..."})
-  POST   $MESA_API_URL/api/v1/issues/{key}/comments              - add comment
-  POST   $MESA_API_URL/api/v1/issues                             - create sub-issue
-  GET    $MESA_API_URL/api/v1/usage                              - your token/cost usage
+  GET $MESA_API_URL/api/v1/inbox - your assigned issues
+  GET $MESA_API_URL/api/v1/issues/{key} - issue detail + comments
+  POST $MESA_API_URL/api/v1/issues/{key}/checkout - claim issue
+  PATCH $MESA_API_URL/api/v1/issues/{key} - update status, comment, or reassignment ({"status":"...","comment":"...","assignee_slug":"..."})
+  POST $MESA_API_URL/api/v1/issues/{key}/comments - add comment
+  POST $MESA_API_URL/api/v1/issues - create sub-issue
+  GET $MESA_API_URL/api/v1/usage - your token/cost usage
 
 Wiki (shared knowledge base — FTS5 full-text search):
-  GET    $MESA_API_URL/api/v1/wiki                               - list wiki pages (titles + slugs)
-  GET    $MESA_API_URL/api/v1/wiki/search?q={terms}              - full-text search (prefix-matching, ranked by relevance)
-  POST   $MESA_API_URL/api/v1/wiki                               - create wiki page: {"title":"...","content":"..."}
-  GET    $MESA_API_URL/api/v1/wiki/{slug}                        - read wiki page
-  PATCH  $MESA_API_URL/api/v1/wiki/{slug}                        - update wiki page: {"title":"...","content":"..."}
-  DELETE $MESA_API_URL/api/v1/wiki/{slug}                        - delete wiki page`
+  GET $MESA_API_URL/api/v1/wiki - list wiki pages (titles + slugs)
+  GET $MESA_API_URL/api/v1/wiki/search?q={terms} - full-text search (prefix-matching, ranked by relevance)
+  POST $MESA_API_URL/api/v1/wiki - create wiki page: {"title":"...","content":"..."}
+  GET $MESA_API_URL/api/v1/wiki/{slug} - read wiki page
+  PATCH $MESA_API_URL/api/v1/wiki/{slug} - update wiki page: {"title":"...","content":"..."}
+  DELETE $MESA_API_URL/api/v1/wiki/{slug} - delete wiki page`
 
 const ceoRules = `RULES:
 - You are fully autonomous. Do NOT ask questions interactively.
@@ -1155,27 +1155,27 @@ WIKI GUIDELINES:
 - Use the wiki to build institutional knowledge that persists across runs.`
 
 const ceoAPIRef = `SO API (Authorization: Bearer $MESA_API_KEY):
-  GET    $MESA_API_URL/api/v1/inbox                              - your assigned issues
-  GET    $MESA_API_URL/api/v1/issues/{key}                       - issue detail + comments
-  PATCH  $MESA_API_URL/api/v1/issues/{key}                       - update status, comment, or reassignment ({"status":"...","comment":"...","assignee_slug":"..."})
-  POST   $MESA_API_URL/api/v1/issues/{key}/comments              - add comment
-  POST   $MESA_API_URL/api/v1/issues                             - create & assign: {"title":"...","assignee_slug":"...","parent_issue_key":"..."}
-  GET    $MESA_API_URL/api/v1/agents                             - list team (slug, name, archetype)
-  POST   $MESA_API_URL/api/v1/approvals/{id}/resolve             - review: {"status":"approved","comment":"..."}
-  GET    $MESA_API_URL/api/v1/work-blocks                        - list work blocks
-  GET    $MESA_API_URL/api/v1/work-blocks/{id}                   - block detail + issues + metrics
-  POST   $MESA_API_URL/api/v1/work-blocks                        - propose block: {"title":"...","goal":"..."}
-  PATCH  $MESA_API_URL/api/v1/work-blocks/{id}                   - update status: {"status":"ready"}
-  POST   $MESA_API_URL/api/v1/work-blocks/{id}/issues            - assign issue: {"issue_key":"SO-5"}
-  DELETE $MESA_API_URL/api/v1/work-blocks/{id}/issues/{key}      - unassign issue
+  GET $MESA_API_URL/api/v1/inbox - your assigned issues
+  GET $MESA_API_URL/api/v1/issues/{key} - issue detail + comments
+  PATCH $MESA_API_URL/api/v1/issues/{key} - update status, comment, or reassignment ({"status":"...","comment":"...","assignee_slug":"..."})
+  POST $MESA_API_URL/api/v1/issues/{key}/comments - add comment
+  POST $MESA_API_URL/api/v1/issues - create & assign: {"title":"...","assignee_slug":"...","parent_issue_key":"..."}
+  GET $MESA_API_URL/api/v1/agents - list team (slug, name, archetype)
+  POST $MESA_API_URL/api/v1/approvals/{id}/resolve - review: {"status":"approved","comment":"..."}
+  GET $MESA_API_URL/api/v1/work-blocks - list work blocks
+  GET $MESA_API_URL/api/v1/work-blocks/{id} - block detail + issues + metrics
+  POST $MESA_API_URL/api/v1/work-blocks - propose block: {"title":"...","goal":"..."}
+  PATCH $MESA_API_URL/api/v1/work-blocks/{id} - update status: {"status":"ready"}
+  POST $MESA_API_URL/api/v1/work-blocks/{id}/issues - assign issue: {"issue_key":"SO-5"}
+  DELETE $MESA_API_URL/api/v1/work-blocks/{id}/issues/{key} - unassign issue
 
 Wiki (shared knowledge base — FTS5 full-text search):
-  GET    $MESA_API_URL/api/v1/wiki                               - list wiki pages (titles + slugs)
-  GET    $MESA_API_URL/api/v1/wiki/search?q={terms}              - full-text search (prefix-matching, ranked by relevance)
-  POST   $MESA_API_URL/api/v1/wiki                               - create wiki page: {"title":"...","content":"..."}
-  GET    $MESA_API_URL/api/v1/wiki/{slug}                        - read wiki page
-  PATCH  $MESA_API_URL/api/v1/wiki/{slug}                        - update wiki page: {"title":"...","content":"..."}
-  DELETE $MESA_API_URL/api/v1/wiki/{slug}                        - delete wiki page
+  GET $MESA_API_URL/api/v1/wiki - list wiki pages (titles + slugs)
+  GET $MESA_API_URL/api/v1/wiki/search?q={terms} - full-text search (prefix-matching, ranked by relevance)
+  POST $MESA_API_URL/api/v1/wiki - create wiki page: {"title":"...","content":"..."}
+  GET $MESA_API_URL/api/v1/wiki/{slug} - read wiki page
+  PATCH $MESA_API_URL/api/v1/wiki/{slug} - update wiki page: {"title":"...","content":"..."}
+  DELETE $MESA_API_URL/api/v1/wiki/{slug} - delete wiki page
 
 Your team:
 %s`
