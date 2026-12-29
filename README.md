@@ -39,6 +39,23 @@ Want to look around without spending tokens? Set an agent's runner to `dry_run` 
 - Shipping a work block requires human sign-off.
 - Every run, diff, comment and approval is logged.
 
+### Cleaning up issue worktrees
+
+Run these commands from the directory containing the project's `so.db`, or set
+`DB` to the database Mesa uses for that project:
+
+```bash
+mesa worktrees        # list paths, branches and clean/dirty status; removes nothing
+mesa worktrees prune  # remove eligible worktrees and print a reason for each skip
+```
+
+A `clean` listing alone does not mean a worktree can be removed. Prune keeps
+worktrees with uncommitted changes (including untracked or ignored files),
+commits not merged into the base branch, and worktrees whose issue is still
+open, missing from the database, or cannot be identified. Only a clean, merged
+worktree for a `done`, `cancelled`, or `wont_do` issue is eligible. For removed
+worktrees, Mesa also tries to delete their `mesa/` branches with `git branch -d`.
+
 ## Glossary
 
 | Term | Means |
