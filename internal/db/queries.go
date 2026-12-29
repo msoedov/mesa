@@ -30,14 +30,44 @@ func joinCSV(ss []string) string { return strings.Join(ss, ",") }
 
 // --- Agents ---
 
+// agentWriter is implemented by both the database and its write transaction.
+type agentWriter interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
 func (d *DB) CreateAgent(a *models.Agent) error {
+	return createAgent(d, a)
+}
+
+// CreateAgentWithBudget creates the agent and its optional limits atomically,
+// so a failed budget write cannot leave an active, unlimited agent.
+func (d *DB) CreateAgentWithBudget(a *models.Agent, dailyTokens int64, dailyCost float64) error {
+	if dailyTokens == 0 && dailyCost == 0 {
+		return d.CreateAgent(a)
+	}
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	if err := createAgent(tx, a); err != nil {
+		tx.Rollback()
+		return fmt.Errorf("create agent: %w", err)
+	}
+	if err := setBudget(tx, a.ID, dailyTokens, dailyCost); err != nil {
+		tx.Rollback()
+		return fmt.Errorf("save agent budget: %w", err)
+	}
+	return tx.Commit()
+}
+
+func createAgent(w agentWriter, a *models.Agent) error {
 	if a.ID == "" {
 		a.ID = uuid.NewString()
 	}
 	now := time.Now().UTC()
 	a.CreatedAt = now
 	a.UpdatedAt = now
-	_, err := d.Exec(`INSERT INTO agents (id, name, slug, archetype_slug, model, runner, api_key_env, working_dir, max_turns, timeout_sec,
+	_, err := w.Exec(`INSERT INTO agents (id, name, slug, archetype_slug, model, runner, api_key_env, working_dir, max_turns, timeout_sec,
 		heartbeat_enabled, heartbeat_cron, chrome_enabled, disable_slash_commands, disable_skills, disallowed_tools, reports_to, review_agent_id, active, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.ID, a.Name, a.Slug, a.ArchetypeSlug, a.Model, a.Runner, a.ApiKeyEnv, a.WorkingDir, a.MaxTurns, a.TimeoutSec,
@@ -1069,7 +1099,11 @@ func (d *DB) GetBudgetPolicy(agentID string) (*models.BudgetPolicy, error) {
 
 // SetBudget sets an agent's daily limits; 0 means unlimited.
 func (d *DB) SetBudget(agentID string, dailyTokens int64, dailyCost float64) error {
-	_, err := d.Exec(`INSERT INTO budget_policies (id, agent_id, daily_token_limit, daily_cost_limit)
+	return setBudget(d, agentID, dailyTokens, dailyCost)
+}
+
+func setBudget(w agentWriter, agentID string, dailyTokens int64, dailyCost float64) error {
+	_, err := w.Exec(`INSERT INTO budget_policies (id, agent_id, daily_token_limit, daily_cost_limit)
 		VALUES (?, ?, ?, ?)
 		ON CONFLICT(agent_id) DO UPDATE SET daily_token_limit=excluded.daily_token_limit,
 			daily_cost_limit=excluded.daily_cost_limit, active=1`,
