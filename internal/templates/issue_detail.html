@@ -320,7 +320,11 @@
 
           <form method="POST" action="/issues/{{.Issue.Key}}" class="bg-sf border border-bd rounded-lg p-3">
             <input type="hidden" name="action" id="comment-action" value="comment">
-            <textarea name="body" rows="2" placeholder="Add a comment, or attach done evidence (PR URL, artifact, decision)..." class="w-full bg-sf border border-bd rounded-md px-3 py-2 text-sm text-ink placeholder-ink3/30 outline-none focus:ring-1 focus:ring-ac resize-none transition-shadow mb-2"></textarea>
+            {{$commentNeedsWake := and .Assignee (or (eq .Issue.Status "todo") (eq .Issue.Status "in_progress"))}}
+            <textarea name="body" rows="2" {{if $commentNeedsWake}}aria-describedby="comment-wake-hint"{{end}} placeholder="Add a comment, or attach done evidence (PR URL, artifact, decision)..." class="w-full bg-sf border border-bd rounded-md px-3 py-2 text-sm text-ink placeholder-ink3/30 outline-none focus:ring-1 focus:ring-ac resize-none transition-shadow mb-2"></textarea>
+            {{if $commentNeedsWake}}
+            <p id="comment-wake-hint" class="mb-2 text-xs text-ink3">Commenting saves your note without starting a new run. Use Ping or Restart to wake the assignee.</p>
+            {{end}}
             <div class="flex justify-end gap-2">
               <button type="submit" onclick="document.getElementById('comment-action').value='evidence'" class="px-3 py-1.5 rounded-md text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/25 active:scale-[0.97] transition-all">Attach Evidence</button>
               <button type="submit" onclick="document.getElementById('comment-action').value='comment'" class="px-3 py-1.5 rounded-md text-xs font-medium bg-bd text-ink hover:bg-ink3/40 active:scale-[0.97] transition-all">Comment</button>
