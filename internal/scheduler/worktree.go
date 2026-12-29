@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/msoedov/mesa/internal/models"
 )
@@ -43,6 +44,23 @@ func (s *Scheduler) rootIssue(key string) (*models.Issue, error) {
 // keeps a fresh database, or another project's, from matching an old SO-1.
 func worktreeName(key, id string) string {
 	return fmt.Sprintf("%s-%.8s", key, id)
+}
+
+// lockWorktree blocks until no other run holds the worktree of rootKey, then holds it
+// for the caller. The returned func releases it.
+func (s *Scheduler) lockWorktree(rootKey string) func() {
+	s.worktreeMu.Lock()
+	if s.worktreeLocks == nil {
+		s.worktreeLocks = map[string]*sync.Mutex{}
+	}
+	m := s.worktreeLocks[rootKey]
+	if m == nil {
+		m = &sync.Mutex{}
+		s.worktreeLocks[rootKey] = m
+	}
+	s.worktreeMu.Unlock()
+	m.Lock()
+	return m.Unlock
 }
 
 // issueWorktree returns the directory to run in and the commit to diff against.
