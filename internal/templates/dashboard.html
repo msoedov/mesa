@@ -36,16 +36,22 @@
           <div style="width:{{.AlignmentScore}}%" class="shadow-none flex flex-col text-center whitespace-nowrap text-white justify-center bg-ac transition-all duration-700"></div>
         </div>
       </a>
-      <div class="bg-card border border-bd rounded-lg p-5">
+      <div id="dashboard-board-pulse" class="bg-card border border-bd rounded-lg p-5"
+           hx-get="/dashboard" hx-select="#dashboard-board-pulse" hx-target="#dashboard-board-pulse" hx-swap="outerHTML"
+           hx-trigger="run-started from:body,run-complete from:body,agent-changed from:body">
         <div class="flex items-center gap-2 mb-1">
           <span class="text-xs font-bold text-ink3/50 uppercase tracking-wider">Board Pulse</span>
           <span class="relative flex h-2 w-2">
+            {{if .CEORunning}}
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            {{else}}
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-ink3/40"></span>
+            {{end}}
           </span>
         </div>
         <p class="text-[12px] text-ink2 leading-relaxed">
-          The CEO agent is currently triaging the backlog according to the <strong>{{.AlignmentScore}}%</strong> aligned strategy.
+          {{if .CEORunning}}The CEO agent has a run in progress.{{else if .HasCEO}}The CEO agent is idle.{{else}}No CEO agent is configured.{{end}}
         </p>
       </div>
     </div>
