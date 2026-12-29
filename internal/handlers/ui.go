@@ -697,11 +697,11 @@ func (u *UI) updateIssueUI(w http.ResponseWriter, r *http.Request, key string) {
 			}
 		}
 	default:
+		previousStatus := issue.Status
 		var enteringReviewFrom *string
 		if s := r.FormValue("status"); s != "" {
 			if s == models.StatusInReview && issue.Status != s {
-				previous := issue.Status
-				enteringReviewFrom = &previous
+				enteringReviewFrom = &previousStatus
 			}
 			issue.Status = s
 		}
@@ -727,6 +727,7 @@ func (u *UI) updateIssueUI(w http.ResponseWriter, r *http.Request, key string) {
 			http.Error(w, "issue changed, refresh and try again", http.StatusConflict)
 			return
 		}
+		reviewParentIfReady(u.db, u.sse, issue, previousStatus)
 		if enteringReviewFrom != nil && issue.AssigneeAgentID != nil && u.sched != nil {
 			go u.sched.WakeReviewer(*issue.AssigneeAgentID, key)
 		}
