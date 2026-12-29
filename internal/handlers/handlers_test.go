@@ -2090,3 +2090,41 @@ func TestCheckoutIssue_EmptyBody(t *testing.T) {
 		t.Errorf("malformed body status = %d, want 400", badW.Code)
 	}
 }
+
+func TestIssueDetail_SingleTypeSelector(t *testing.T) {
+	d := testDB(t)
+	ui := testUI(t, d)
+	issue := &models.Issue{
+		ID: uuid.New().String(), Key: "SO-1", Title: "Type selector", Type: "task",
+		Status: models.StatusTodo,
+	}
+	if err := d.CreateIssue(issue); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/issues/SO-1", nil)
+	req.SetPathValue("key", "SO-1")
+	w := httptest.NewRecorder()
+	ui.IssueDetail(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	if count := strings.Count(w.Body.String(), `<select name="type" onchange="this.form.submit()"`); count != 1 {
+		t.Errorf("existing-issue type selectors = %d, want 1", count)
+	}
+
+	post := httptest.NewRequest("POST", "/issues/SO-1", strings.NewReader("type=bug"))
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.SetPathValue("key", "SO-1")
+	saved := httptest.NewRecorder()
+	ui.IssueDetail(saved, post)
+	if saved.Code != http.StatusSeeOther {
+		t.Fatalf("update status = %d, want 303", saved.Code)
+	}
+	updated, err := d.GetIssue("SO-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Type != "bug" {
+		t.Errorf("saved type = %q, want bug", updated.Type)
+	}
+}

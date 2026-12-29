@@ -401,20 +401,6 @@
         </div>
 
         <div class="bg-card border border-bd rounded-lg p-3">
-          <div class="text-[11px] font-medium text-ink3/50 uppercase tracking-wider mb-1.5">Type</div>
-          <form method="POST" action="/issues/{{.Issue.Key}}">
-            <select name="type" onchange="this.form.submit()" class="w-full bg-sf border border-bd rounded-md px-2.5 py-1.5 text-xs text-ink outline-none focus:ring-1 focus:ring-ac cursor-pointer">
-              <option value="task" {{if eq .Issue.Type "task"}}selected{{end}}>Task</option>
-              <option value="api" {{if eq .Issue.Type "api"}}selected{{end}}>API</option>
-              <option value="backend" {{if eq .Issue.Type "backend"}}selected{{end}}>Backend</option>
-              <option value="frontend" {{if eq .Issue.Type "frontend"}}selected{{end}}>Frontend</option>
-              <option value="bug" {{if eq .Issue.Type "bug"}}selected{{end}}>Bug</option>
-              <option value="feature" {{if eq .Issue.Type "feature"}}selected{{end}}>Feature</option>
-            </select>
-          </form>
-        </div>
-
-        <div class="bg-card border border-bd rounded-lg p-3">
           <div class="text-[11px] font-medium text-ink3/50 uppercase tracking-wider mb-1.5">Priority</div>
           <span class="text-[13px] {{priorityColor .Issue.Priority}}">{{if gt .Issue.Priority 0}}{{priorityLabel .Issue.Priority}}{{else}}None{{end}}</span>
         </div>
