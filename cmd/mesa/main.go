@@ -761,7 +761,7 @@ func runWikiSearch(dbPath, query string) {
 		fmt.Fprintln(os.Stderr, "usage: mesa wiki-search <query>")
 		os.Exit(1)
 	}
-	database, err := db.Open(dbPath)
+	database, err := db.OpenReadOnly(dbPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: cannot open database %s: %v\n", dbPath, err)
 		os.Exit(1)
@@ -823,7 +823,7 @@ func runWorktrees(dbPath string, args []string) {
 		os.Exit(1)
 	}
 
-	database, err := db.Open(dbPath)
+	database, err := db.OpenReadOnly(dbPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: cannot open database %s: %v\n", dbPath, err)
 		os.Exit(1)

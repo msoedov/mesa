@@ -80,6 +80,27 @@ func TestOpenInvalidPath(t *testing.T) {
 	}
 }
 
+func TestOpenReadOnlyDoesNotMigrateOrWrite(t *testing.T) {
+	// An empty file is a valid SQLite database, with no schema yet.
+	filename := filepath.Join(t.TempDir(), "project #1.db")
+	if err := os.WriteFile(filename, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := OpenReadOnly(filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+
+	var n int
+	if err := d.QueryRow("SELECT count(*) FROM sqlite_schema").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("unexpected schema after read-only open: count %d, err %v", n, err)
+	}
+	if _, err := d.Exec("CREATE TABLE unexpected (v INTEGER)"); err == nil {
+		t.Fatal("read-only open allowed a write")
+	}
+}
+
 func TestRunMigrationsIdempotent(t *testing.T) {
 	d := testDB(t)
 	// Running migrations again should be a no-op
