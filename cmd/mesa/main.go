@@ -221,8 +221,9 @@ func main() {
 		}
 	})
 
+	var notifiers []handlers.Notifier
+
 	// Telegram bot (optional, requires feature flag)
-	var tg handlers.TelegramNotifier
 	if token := os.Getenv("TELEGRAM_TOKEN"); token != "" && database.IsFeatureEnabled("telegram") {
 		chatID := os.Getenv("TELEGRAM_CHAT_ID")
 		bot := telegram.New(token, chatID)
@@ -253,24 +254,23 @@ func main() {
 		ctx, tgCancel := context.WithCancel(context.Background())
 		go bot.StartPolling(ctx)
 		defer tgCancel()
-		tg = bot
+		notifiers = append(notifiers, bot)
 		slog.Info("telegram bot enabled")
 	}
 
 	// Discord webhook (optional, requires feature flag)
-	var dc handlers.DiscordNotifier
 	if webhookURL, _ := database.GetSetting("discord_webhook_url"); webhookURL != "" && database.IsFeatureEnabled("discord") {
 		notifier, err := discord.New(webhookURL)
 		if err != nil {
 			slog.Warn("discord: failed to create notifier", "error", err)
 		} else {
-			dc = notifier
+			notifiers = append(notifiers, notifier)
 			slog.Info("discord webhook enabled")
 		}
 	}
 
 	// Handlers
-	api := handlers.NewAPI(database, sse, tmpl, wake, tg, dc)
+	api := handlers.NewAPI(database, sse, tmpl, wake, notifiers...)
 	api.SetReviewQueue(sched.QueueReview)
 	if externalAPIKey != "" {
 		api.SetExternalKey(externalAPIKey)

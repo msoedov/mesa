@@ -19,7 +19,7 @@ func newReviewWakeAPI(t *testing.T) (*API, chan string, chan string) {
 	queued := make(chan string, 8)
 	api := NewAPI(d, hub, nil, func(a *models.Agent, _ *models.Issue) {
 		woken <- a.Slug
-	}, nil, nil)
+	})
 	api.SetReviewQueue(func(agentID, issueKey string) {
 		queued <- agentID + "|" + issueKey
 	})

@@ -84,7 +84,7 @@ func makeAPIWithIssues(t *testing.T, issues []models.Issue) *API {
 	hub := NewSSEHub()
 	t.Cleanup(hub.Close)
 	tmpl, _ := templates.Parse()
-	return NewAPI(d, hub, tmpl, nil, nil, nil)
+	return NewAPI(d, hub, tmpl, nil)
 }
 
 func TestSimilarIssues_ExactMatch(t *testing.T) {
