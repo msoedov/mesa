@@ -49,7 +49,7 @@ Board creates issue
 
 Wake triggers fire on:
 - **Issue created** (UI or API) -> wake assignee (CEO by default)
-- **Issue status changed** (done/blocked/in_review) -> wake CEO/reviewer
+- **Issue status changed** (done/blocked/in_review) -> wake CEO/reviewer once the reporting agent's run finishes
 - **Issue reassigned** -> wake new assignee
 - **Board updates issue** (UI) -> wake current assignee
 
@@ -165,7 +165,7 @@ PATCH /api/v1/issues/{key}
 
 Token usage is parsed from stdout by the scheduler after process exit and recorded as cost events. Agents can also self-report via `POST /api/v1/runs/{id}/tokens`.
 
-Status change triggers `wakeAgent(reviewer)` so the designated reviewer processes the result immediately.
+Status change triggers `wakeAgent(reviewer)` so the designated reviewer processes the result. When the reporting agent's task run is still active, the wake is queued and the scheduler releases it after the run finishes, so the reviewer never starts in a worktree that is still being edited. A repeated PATCH with the current status starts no new review.
 
 ### 6. Live Output Streaming
 
@@ -370,7 +370,7 @@ A single `mesa ready` log line is emitted once at boot to let operators detect s
 
 ### Reviewer Resolution
 
-When an agent marks an issue done/blocked/in_review, the system wakes the appropriate reviewer using this chain:
+When an agent marks an issue done/blocked/in_review, the system wakes the appropriate reviewer using this chain (deferred until the reporting agent's run finishes when it is still active):
 
 1. `agent.review_agent_id` -- explicit reviewer override
 2. `agent.reports_to` -- management chain

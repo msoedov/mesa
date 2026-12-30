@@ -23,6 +23,15 @@ const (
 	StatusBoardReview = "board_review"
 )
 
+// IsReviewStatus reports whether a status hands the issue to a reviewer.
+func IsReviewStatus(status string) bool {
+	switch status {
+	case StatusInReview, StatusDone, StatusBlocked:
+		return true
+	}
+	return false
+}
+
 // Issue types
 const (
 	TypeTask    = "task"

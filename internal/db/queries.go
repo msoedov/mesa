@@ -607,6 +607,16 @@ func (d *DB) CountRunningRuns() (int, error) {
 	return count, err
 }
 
+// HasRunningTaskRun reports whether the agent currently has a running task run
+// for the given issue.
+func (d *DB) HasRunningTaskRun(agentID, issueKey string) (bool, error) {
+	var count int
+	err := d.QueryRow(`SELECT COUNT(*) FROM runs
+		WHERE agent_id=? AND issue_key=? AND mode='task' AND status='running'`,
+		agentID, issueKey).Scan(&count)
+	return count > 0, err
+}
+
 // GetStuckIssues returns issues in in_progress or todo state that have an assigned agent.
 func (d *DB) GetStuckIssues() ([]models.Issue, error) {
 	rows, err := d.Query(fmt.Sprintf(`SELECT %s

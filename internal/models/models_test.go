@@ -33,6 +33,24 @@ func TestIssueStatusConstants(t *testing.T) {
 	}
 }
 
+func TestIsReviewStatus(t *testing.T) {
+	for status, want := range map[string]bool{
+		StatusInReview:    true,
+		StatusDone:        true,
+		StatusBlocked:     true,
+		StatusTodo:        false,
+		StatusInProgress:  false,
+		StatusCancelled:   false,
+		StatusWontDo:      false,
+		StatusBoardReview: false,
+		"":                false,
+	} {
+		if got := IsReviewStatus(status); got != want {
+			t.Errorf("IsReviewStatus(%q) = %v, want %v", status, got, want)
+		}
+	}
+}
+
 func TestRunStatusConstants(t *testing.T) {
 	tests := []struct {
 		name     string

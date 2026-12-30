@@ -271,6 +271,7 @@ func main() {
 
 	// Handlers
 	api := handlers.NewAPI(database, sse, tmpl, wake, tg, dc)
+	api.SetReviewQueue(sched.QueueReview)
 	if externalAPIKey != "" {
 		api.SetExternalKey(externalAPIKey)
 	}

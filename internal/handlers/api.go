@@ -38,6 +38,7 @@ type API struct {
 	sse             *SSEHub
 	tmpl            *template.Template
 	wake            func(agent *models.Agent, issue *models.Issue)
+	queueReview     func(agentID, issueKey string) // defers a reviewer wake until the reporting task run finishes; nil = wake now
 	telegram        TelegramNotifier
 	discord         DiscordNotifier
 	externalKeyHash string // SHA-256 hex of the --api-key value; empty = disabled
@@ -55,6 +56,13 @@ func (a *API) SetExternalKey(rawKey string) {
 	}
 	hash := sha256.Sum256([]byte(rawKey))
 	a.externalKeyHash = hex.EncodeToString(hash[:])
+}
+
+// SetReviewQueue registers the scheduler callback that holds a reviewer wake
+// until the agent's active task run finishes. Without it, review wakes happen
+// immediately.
+func (a *API) SetReviewQueue(fn func(agentID, issueKey string)) {
+	a.queueReview = fn
 }
 
 // externalAgent returns a synthetic agent used for external API key access.
@@ -365,10 +373,16 @@ func (a *API) UpdateIssue(w http.ResponseWriter, r *http.Request) {
 		a.sse.Broadcast("comment", string(sysData))
 	}
 
-	// Wake chain on status change
-	if body.Status == models.StatusDone || body.Status == models.StatusBlocked || body.Status == models.StatusInReview {
-		if agent != nil && a.wake != nil {
-			go a.wakeReviewerForIssue(agent.ID, key)
+	// Wake chain on review statuses. A status change hands the issue to the
+	// reviewer; a reviewer passing work writes the same "done" status to hand it
+	// to the next reviewer. While the reporting agent's task run is still active
+	// the wake is queued and the scheduler releases it once that run finishes, so
+	// the reviewer never starts in a worktree that is still being edited.
+	if agent != nil && a.wake != nil && body.Status != "" && models.IsReviewStatus(issue.Status) {
+		statusChanged := issue.Status != previousStatus
+		reviewerHandoff := !statusChanged && (issue.AssigneeAgentID == nil || *issue.AssigneeAgentID != agent.ID)
+		if statusChanged || reviewerHandoff {
+			a.wakeOrQueueReviewer(agent.ID, key, reviewerHandoff)
 		}
 	}
 
@@ -1114,6 +1128,24 @@ func (a *API) wakeReviewerForIssue(agentID, issueKey string) {
 		return
 	}
 	a.wake(reviewer, issue)
+}
+
+// wakeOrQueueReviewer wakes the reviewer now unless the reporting agent still has
+// an active task run for the issue, in which case the wake waits for that run to
+// finish. deferOnly is used for a reviewer handing work to the next reviewer with
+// an unchanged status: outside an active run that PATCH is a repeat, not a new
+// review request.
+func (a *API) wakeOrQueueReviewer(agentID, issueKey string, deferOnly bool) {
+	if a.queueReview != nil {
+		if running, err := a.db.HasRunningTaskRun(agentID, issueKey); err == nil && running {
+			a.queueReview(agentID, issueKey)
+			return
+		}
+	}
+	if deferOnly {
+		return
+	}
+	go a.wakeReviewerForIssue(agentID, issueKey)
 }
 
 func (a *API) notifyOnComment(issueKey, author, body string) {

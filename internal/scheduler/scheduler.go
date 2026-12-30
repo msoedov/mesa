@@ -53,14 +53,50 @@ type Scheduler struct {
 	onRunComplete  func(run *models.Run)
 	onComment      func(issueKey, author, body string)
 	onActivity     func(action, entityType, entityID string, agentID *string, details string)
+	reviewMu       sync.Mutex
+	pendingReviews map[string]bool // agentID+"\x00"+issueKey -> reviewer wake queued during an active run
 }
 
 func New(database *db.DB, port int) *Scheduler {
 	return &Scheduler{
-		db:      database,
-		port:    port,
-		running: make(map[string]context.CancelFunc),
+		db:             database,
+		port:           port,
+		running:        make(map[string]context.CancelFunc),
+		pendingReviews: make(map[string]bool),
 	}
+}
+
+// QueueReview records that agentID asked for a reviewer wake while its task run
+// is still active. The wake is released when that run finishes.
+func (s *Scheduler) QueueReview(agentID, issueKey string) {
+	if agentID == "" || issueKey == "" {
+		return
+	}
+	s.reviewMu.Lock()
+	s.pendingReviews[agentID+"\x00"+issueKey] = true
+	s.reviewMu.Unlock()
+}
+
+// wakeReviewerAfterRun releases a queued reviewer wake once the agent's task run
+// on the issue has finished. The queue entry is consumed even if the issue is no
+// longer in a reviewable state.
+func (s *Scheduler) wakeReviewerAfterRun(agentID, issueKey, mode string) {
+	if mode != "task" || issueKey == "" {
+		return
+	}
+	key := agentID + "\x00" + issueKey
+	s.reviewMu.Lock()
+	queued := s.pendingReviews[key]
+	delete(s.pendingReviews, key)
+	s.reviewMu.Unlock()
+	if !queued {
+		return
+	}
+	issue, err := s.db.GetIssue(issueKey)
+	if err != nil || !models.IsReviewStatus(issue.Status) {
+		return
+	}
+	s.WakeReviewer(agentID, issueKey)
 }
 
 func (s *Scheduler) SetOverrideModel(runner, model string) {
@@ -414,6 +450,10 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 			}
 			s.onRunComplete(finalRun)
 		}
+
+		// Release a reviewer wake that was requested while this run was active.
+		// Do it only after the run is marked complete and the diff captured.
+		s.wakeReviewerAfterRun(agent.ID, issueKey, mode)
 
 		// Approach A+B run evaluation (feature-flagged). Async to keep cron loop responsive.
 		if s.db.IsFeatureEnabled("run_alignment") && mode == "task" {
