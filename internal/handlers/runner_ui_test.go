@@ -137,6 +137,41 @@ func TestAgentUI_FormsOfferDryRun(t *testing.T) {
 	}
 }
 
+func TestAgentUI_DisallowedToolsRunnerScope(t *testing.T) {
+	const hint = "Only Claude Code enforces Disallowed Tools. Other runners ignore this setting."
+	ui, _ := newTestUI(t)
+	agent := addAgent(t, ui, "eng", "backend")
+	agent.Runner = models.RunnerCodex
+	agent.DisallowedTools = []string{"Bash", "Write"}
+	if err := ui.db.UpdateAgent(agent); err != nil {
+		t.Fatal(err)
+	}
+
+	w := getPage(ui.AgentDetail, agent.Slug)
+	if w.Code != http.StatusOK {
+		t.Fatalf("agent detail: status = %d", w.Code)
+	}
+	display, edit, ok := strings.Cut(w.Body.String(), "Edit Config")
+	if !ok {
+		t.Fatal("missing Edit Config section")
+	}
+	edit, _, _ = strings.Cut(edit, "</form>")
+	for _, tc := range []struct{ name, section, value string }{
+		{"config display", display, "Bash, Write"},
+		{"edit form", edit, `value="Bash,Write"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, field, ok := strings.Cut(tc.section, "Disallowed Tools")
+			if !ok || !strings.Contains(field, tc.value) {
+				t.Fatalf("missing Disallowed Tools setting with %q", tc.value)
+			}
+			if !strings.Contains(field, hint) {
+				t.Errorf("missing runner scope hint %q", hint)
+			}
+		})
+	}
+}
+
 func TestWakeReviewerForIssue(t *testing.T) {
 	ui, sse := newTestUI(t)
 	ceo, eng := addAgent(t, ui, "ceo", "ceo"), addAgent(t, ui, "eng", "backend")

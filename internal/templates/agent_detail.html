@@ -117,7 +117,12 @@
           <div class="flex justify-between"><span class="text-ink3/50">Disable Skills</span>
             {{if .Agent.DisableSkills}}<span class="text-red-400">on</span>{{else}}<span class="text-ink3/40">off</span>{{end}}
           </div>
-          {{if .Agent.DisallowedTools}}<div class="flex justify-between gap-2"><span class="text-ink3/50 shrink-0">Disallowed Tools</span><span class="text-ink2 font-mono truncate" title="{{join .Agent.DisallowedTools ", "}}">{{join .Agent.DisallowedTools ", "}}</span></div>{{end}}
+          {{if .Agent.DisallowedTools}}
+          <div>
+            <div class="flex justify-between gap-2"><span class="text-ink3/50 shrink-0">Disallowed Tools</span><span class="text-ink2 font-mono truncate" title="{{join .Agent.DisallowedTools ", "}}">{{join .Agent.DisallowedTools ", "}}</span></div>
+            <p class="text-[10px] text-ink3/60 mt-1">Only Claude Code enforces Disallowed Tools. Other runners ignore this setting.</p>
+          </div>
+          {{end}}
         </div>
 
         {{if .Agent.HeartbeatEnabled}}
@@ -201,6 +206,7 @@
             <div>
               <label class="text-[11px] text-ink3/50">Disallowed Tools (comma-separated)</label>
               <input name="disallowed_tools" type="text" value="{{join .Agent.DisallowedTools ","}}" placeholder="e.g. git,Bash" class="w-full bg-sf border border-bd rounded-md px-2.5 py-1.5 text-xs text-ink outline-none focus:ring-1 focus:ring-ac">
+              <p class="text-[10px] text-ink3/60 mt-1">Only Claude Code enforces Disallowed Tools. Other runners ignore this setting.</p>
             </div>
             <button type="submit" class="w-full bg-ac hover:bg-ac-h text-white text-xs px-3 py-1.5 rounded-md transition-colors">Save</button>
           </form>
