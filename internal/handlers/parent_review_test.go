@@ -13,7 +13,7 @@ func TestLastSubIssueMovesParentToReview(t *testing.T) {
 	for _, last := range []string{"api", "dashboard"} {
 		t.Run(last, func(t *testing.T) {
 			ui, hub := newTestUI(t)
-			api := NewAPI(ui.db, hub, nil, nil, nil, nil)
+			api := NewAPI(ui.db, hub, nil, nil)
 			events := make(chan string, 16)
 			hub.clients[events] = struct{}{}
 			worker := addAgent(t, ui, "eng", "backend")

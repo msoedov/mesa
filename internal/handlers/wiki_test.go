@@ -49,7 +49,7 @@ func setupWikiTest(t *testing.T) (*db.DB, *API, *models.Agent, string) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	t.Cleanup(func() { hub.Close() })
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	agent := createTestWikiAgent(t, d, "wiki-agent")
 	apiKey := createTestWikiAPIKey(t, d, agent)

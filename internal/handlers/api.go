@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,12 +24,7 @@ import (
 	"html/template"
 )
 
-type TelegramNotifier interface {
-	SendWorkBlockApproval(blockID, title, goal, transition string) error
-	SendMessage(text string) error
-}
-
-type DiscordNotifier interface {
+type Notifier interface {
 	SendWorkBlockApproval(blockID, title, goal, transition string) error
 	SendMessage(text string) error
 }
@@ -39,13 +35,38 @@ type API struct {
 	tmpl            *template.Template
 	wake            func(agent *models.Agent, issue *models.Issue)
 	queueReview     func(agentID, issueKey string) // defers a reviewer wake until the reporting task run finishes; nil = wake now
-	telegram        TelegramNotifier
-	discord         DiscordNotifier
+	notifiers       []Notifier
 	externalKeyHash string // SHA-256 hex of the --api-key value; empty = disabled
 }
 
-func NewAPI(database *db.DB, sse *SSEHub, tmpl *template.Template, wake func(*models.Agent, *models.Issue), tg TelegramNotifier, dc DiscordNotifier) *API {
-	return &API{db: database, sse: sse, tmpl: tmpl, wake: wake, telegram: tg, discord: dc}
+func isNilNotifier(n Notifier) bool {
+	if n == nil {
+		return true
+	}
+	v := reflect.ValueOf(n)
+	return v.Kind() == reflect.Ptr && v.IsNil()
+}
+
+func NewAPI(database *db.DB, sse *SSEHub, tmpl *template.Template, wake func(*models.Agent, *models.Issue), notifiers ...Notifier) *API {
+	var active []Notifier
+	for _, n := range notifiers {
+		if !isNilNotifier(n) {
+			active = append(active, n)
+		}
+	}
+	return &API{db: database, sse: sse, tmpl: tmpl, wake: wake, notifiers: active}
+}
+
+func (a *API) notifyMessage(text string) {
+	for _, n := range a.notifiers {
+		go n.SendMessage(text)
+	}
+}
+
+func (a *API) notifyWorkBlockApproval(blockID, title, goal, transition string) {
+	for _, n := range a.notifiers {
+		go n.SendWorkBlockApproval(blockID, title, goal, transition)
+	}
 }
 
 // SetExternalKey configures a static API key for external access.
@@ -404,12 +425,7 @@ func (a *API) UpdateIssue(w http.ResponseWriter, r *http.Request) {
 				Author:   "System",
 				Body:     "Max retry limit reached. Needs human intervention.",
 			})
-			if a.telegram != nil {
-				go a.telegram.SendMessage(fmt.Sprintf("Issue %s stuck after %d runs. Needs human intervention.", key, runCount))
-			}
-			if a.discord != nil {
-				go a.discord.SendMessage(fmt.Sprintf("Issue %s stuck after %d runs. Needs human intervention.", key, runCount))
-			}
+			a.notifyMessage(fmt.Sprintf("Issue %s stuck after %d runs. Needs human intervention.", key, runCount))
 		} else if a.wake != nil {
 			if assignee, err := a.db.GetAgent(*issue.AssigneeAgentID); err == nil {
 				go a.wake(assignee, issue)
@@ -421,14 +437,9 @@ func (a *API) UpdateIssue(w http.ResponseWriter, r *http.Request) {
 	if (body.Status == models.StatusDone || body.Status == models.StatusCancelled || body.Status == models.StatusWontDo) && issue.WorkBlockID != nil {
 		if allDone, _ := a.db.CheckWorkBlockAutoReady(*issue.WorkBlockID); allDone {
 			a.db.UpdateWorkBlockStatus(*issue.WorkBlockID, models.WBStatusReady)
-			if a.telegram != nil {
+			if len(a.notifiers) > 0 {
 				if wb, err := a.db.GetWorkBlock(*issue.WorkBlockID); err == nil {
-					go a.telegram.SendWorkBlockApproval(wb.ID, wb.Title, wb.Goal, "ready_to_ship")
-				}
-			}
-			if a.discord != nil {
-				if wb, err := a.db.GetWorkBlock(*issue.WorkBlockID); err == nil {
-					go a.discord.SendWorkBlockApproval(wb.ID, wb.Title, wb.Goal, "ready_to_ship")
+					a.notifyWorkBlockApproval(wb.ID, wb.Title, wb.Goal, "ready_to_ship")
 				}
 			}
 		}
@@ -1328,12 +1339,7 @@ func (a *API) CreateWorkBlock(w http.ResponseWriter, r *http.Request) {
 	LogActivityAndBroadcast(a.db, a.sse, a.tmpl,
 		"create", "work_block", wb.ID, ptrStr(agent), body.Title)
 
-	if a.telegram != nil {
-		go a.telegram.SendWorkBlockApproval(wb.ID, wb.Title, wb.Goal, "proposed")
-	}
-	if a.discord != nil {
-		go a.discord.SendWorkBlockApproval(wb.ID, wb.Title, wb.Goal, "proposed")
-	}
+	a.notifyWorkBlockApproval(wb.ID, wb.Title, wb.Goal, "proposed")
 
 	w.WriteHeader(http.StatusCreated)
 	jsonOK(w, wb)

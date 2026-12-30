@@ -160,16 +160,16 @@ func TestSSEHubClose(t *testing.T) {
 
 // --- Auth middleware ---
 
-type stubTelegram struct{}
+type stubNotifier struct{}
 
-func (s *stubTelegram) SendWorkBlockApproval(_, _, _, _ string) error { return nil }
-func (s *stubTelegram) SendMessage(_ string) error                    { return nil }
+func (s *stubNotifier) SendWorkBlockApproval(_, _, _, _ string) error { return nil }
+func (s *stubNotifier) SendMessage(_ string) error                    { return nil }
 
 func TestAuthMissingKey(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	handler := api.Auth(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -188,7 +188,7 @@ func TestAuthInvalidKey(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	handler := api.Auth(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -222,7 +222,7 @@ func TestAuthValidKey(t *testing.T) {
 	d.CreateAPIKey(agent.ID, "run-h1", keyHash, "so_test_ke", 60*time.Minute)
 
 	var gotAgent *models.Agent
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 	handler := api.Auth(func(w http.ResponseWriter, r *http.Request) {
 		gotAgent = agentFromContext(r.Context())
 		w.WriteHeader(http.StatusOK)
@@ -248,7 +248,7 @@ func TestAuthExternalKey(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 	api.SetExternalKey("my-external-key")
 
 	var gotAgent *models.Agent
@@ -280,7 +280,7 @@ func TestAuthExternalKeyWrongValue(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 	api.SetExternalKey("my-external-key")
 
 	handler := api.Auth(func(w http.ResponseWriter, r *http.Request) {
@@ -301,7 +301,7 @@ func TestAuthExternalKeyNotSet(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 	// No SetExternalKey called
 
 	handler := api.Auth(func(w http.ResponseWriter, r *http.Request) {
@@ -353,7 +353,7 @@ func TestCreateIssueDuplicateDetection(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	// Create an agent + API key for auth
 	agent := &models.Agent{
@@ -1362,7 +1362,7 @@ func TestUpdateIssue_ForbiddenForNonAssignee(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, _ := createAgentWithKey(t, d, "Owner", "owner", "backend")
 	other, otherKey := createAgentWithKey(t, d, "Other", "other", "frontend")
@@ -1387,7 +1387,7 @@ func TestUpdateIssue_CEOCanUpdateAnyIssue(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, _ := createAgentWithKey(t, d, "Owner", "owner2", "backend")
 	_, ceoKey := createAgentWithKey(t, d, "CEO", "ceo", "ceo")
@@ -1411,7 +1411,7 @@ func TestUpdateIssue_AssigneeCanUpdate(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, ownerKey := createAgentWithKey(t, d, "Owner3", "owner3", "backend")
 
@@ -1436,7 +1436,7 @@ func TestAuth_NoKey_Returns401(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	req := httptest.NewRequest("PATCH", "/api/v1/issues/SO-1", strings.NewReader(`{}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -1452,7 +1452,7 @@ func TestAuth_InvalidKey_Returns401(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	req := httptest.NewRequest("PATCH", "/api/v1/issues/SO-1", strings.NewReader(`{}`))
 	req.Header.Set("Authorization", "Bearer totally-wrong-key")
@@ -1474,7 +1474,7 @@ func TestUpdateIssue_Reassign(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, _ := createAgentWithKey(t, d, "Owner", "owner", "backend")
 	newAssignee, _ := createAgentWithKey(t, d, "NewAssignee", "new-assignee", "frontend")
@@ -1535,7 +1535,7 @@ func TestUpdateIssue_CEOReassignStuckIssue(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, _ := createAgentWithKey(t, d, "Owner", "owner", "backend")
 	newAssignee, _ := createAgentWithKey(t, d, "NewAssignee", "new-assignee", "frontend")
@@ -1578,7 +1578,7 @@ func TestUpdateIssue_ForbiddenIfUnassigned(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	_, agentKey := createAgentWithKey(t, d, "Agent", "agent", "backend")
 
@@ -1601,7 +1601,7 @@ func TestCreateComment_ForbiddenForNonAssignee(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, _ := createAgentWithKey(t, d, "Owner", "owner", "backend")
 	_, otherKey := createAgentWithKey(t, d, "Other", "other", "frontend")
@@ -1625,7 +1625,7 @@ func TestCreateComment_AssigneeCanComment(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, ownerKey := createAgentWithKey(t, d, "Owner", "owner", "backend")
 
@@ -1648,7 +1648,7 @@ func TestCreateComment_CEOCanCommentAnywhere(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, _ := createAgentWithKey(t, d, "Owner", "owner", "backend")
 	_, ceoKey := createAgentWithKey(t, d, "CEO", "ceo", "ceo")
@@ -1672,7 +1672,7 @@ func TestCheckoutIssue_ForbiddenIfAssignedToOther(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, _ := createAgentWithKey(t, d, "Owner", "owner", "backend")
 	_, otherKey := createAgentWithKey(t, d, "Other", "other", "frontend")
@@ -1696,7 +1696,7 @@ func TestCheckoutIssue_CanCheckoutIfUnassigned(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	_, agentKey := createAgentWithKey(t, d, "Agent", "agent", "backend")
 
@@ -1719,7 +1719,7 @@ func TestCheckoutIssue_CEOCanCheckoutAssignedToOther(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, _ := createAgentWithKey(t, d, "Owner", "owner", "backend")
 	_, ceoKey := createAgentWithKey(t, d, "CEO", "ceo", "ceo")
@@ -1861,7 +1861,7 @@ func TestCancellationGuard_API_Returns409WhenNoReason(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, ownerKey := createAgentWithKey(t, d, "GuardOwner", "guard-owner", "backend")
 
@@ -1902,7 +1902,7 @@ func TestCancellationGuard_API_ProceedsWithReason(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, ownerKey := createAgentWithKey(t, d, "GuardOwner2", "guard-owner2", "backend")
 
@@ -1955,7 +1955,7 @@ func TestCancellationGuard_API_NoFrictionWithoutCompletionComment(t *testing.T) 
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	owner, ownerKey := createAgentWithKey(t, d, "CleanOwner", "clean-owner", "backend")
 
@@ -1989,7 +1989,7 @@ func TestCancellationGuard_API_NoFrictionUnassigned(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	_, ceoKey := createAgentWithKey(t, d, "CEO", "ceo", "ceo")
 
@@ -2058,7 +2058,7 @@ func TestCheckoutIssue_EmptyBody(t *testing.T) {
 	d := testDB(t)
 	hub := NewSSEHub()
 	defer hub.Close()
-	api := NewAPI(d, hub, nil, nil, &stubTelegram{}, nil)
+	api := NewAPI(d, hub, nil, nil, &stubNotifier{})
 
 	_, agentKey := createAgentWithKey(t, d, "Agent", "agent", "backend")
 

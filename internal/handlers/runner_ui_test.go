@@ -185,7 +185,7 @@ func TestWakeReviewerForIssue(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			woken := ""
-			api := NewAPI(ui.db, sse, ui.tmpl, func(a *models.Agent, _ *models.Issue) { woken = a.Slug }, nil, nil)
+			api := NewAPI(ui.db, sse, ui.tmpl, func(a *models.Agent, _ *models.Issue) { woken = a.Slug })
 			api.wakeReviewerForIssue(tt.agentID, "SO-1")
 			if woken != tt.want {
 				t.Errorf("woken = %q, want %q", woken, tt.want)
@@ -216,7 +216,7 @@ func TestCronUI_Frequency(t *testing.T) {
 
 func TestCanUpdateIssue(t *testing.T) {
 	ui, sse := newTestUI(t)
-	api := NewAPI(ui.db, sse, ui.tmpl, nil, nil, nil)
+	api := NewAPI(ui.db, sse, ui.tmpl, nil)
 	ceo, qa, eng, other := addAgent(t, ui, "ceo", "ceo"), addAgent(t, ui, "qa", "qa"), addAgent(t, ui, "eng", "backend"), addAgent(t, ui, "other", "backend")
 	eng.ReviewAgentID = &qa.ID
 	if err := ui.db.UpdateAgent(eng); err != nil {
