@@ -746,6 +746,48 @@ func TestUpdateRunStdout(t *testing.T) {
 	}
 }
 
+func TestHasRunningTaskRun(t *testing.T) {
+	d := testDB(t)
+	a := makeAgent("active-run-agent")
+	if err := d.CreateAgent(a); err != nil {
+		t.Fatal(err)
+	}
+	firstKey, secondKey := "SO-1", "SO-2"
+	checked := func(agentID, issueKey string, want bool) {
+		t.Helper()
+		got, err := d.HasRunningTaskRun(agentID, issueKey)
+		if err != nil {
+			t.Fatalf("HasRunningTaskRun(%q, %q): %v", agentID, issueKey, err)
+		}
+		if got != want {
+			t.Errorf("HasRunningTaskRun(%q, %q) = %v, want %v", agentID, issueKey, got, want)
+		}
+	}
+
+	if err := d.CreateRun(&models.Run{AgentID: a.ID, IssueKey: &firstKey, Mode: "task", Status: models.RunStatusRunning}); err != nil {
+		t.Fatal(err)
+	}
+	checked(a.ID, firstKey, true)
+	checked(a.ID, secondKey, false)
+	checked("other-agent", firstKey, false)
+
+	// A running heartbeat for the same issue does not count.
+	if err := d.CreateRun(&models.Run{AgentID: a.ID, IssueKey: &secondKey, Mode: "heartbeat", Status: models.RunStatusRunning}); err != nil {
+		t.Fatal(err)
+	}
+	checked(a.ID, secondKey, false)
+
+	// A completed task run is no longer active.
+	done := &models.Run{AgentID: a.ID, IssueKey: &secondKey, Mode: "task", Status: models.RunStatusRunning}
+	if err := d.CreateRun(done); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CompleteRun(done.ID, models.RunStatusCompleted, "", "", models.Run{}); err != nil {
+		t.Fatal(err)
+	}
+	checked(a.ID, secondKey, false)
+}
+
 func TestListRunsForAgent(t *testing.T) {
 	d := testDB(t)
 	a := makeAgent("list-runs")
