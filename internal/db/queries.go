@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -500,8 +501,16 @@ func (d *DB) GetChildIssues(parentKey string) ([]models.Issue, error) {
 }
 
 func (d *DB) NextIssueKey() (string, error) {
+	prefix, err := d.GetSetting("issue_prefix")
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	if prefix = strings.TrimSpace(prefix); prefix == "" {
+		prefix = "SO"
+	}
+	// Numbers go on across prefixes. RTRIM leaves the part before the number.
 	var maxNum sql.NullInt64
-	err := d.QueryRow(`SELECT MAX(CAST(SUBSTR(key, 4) AS INTEGER)) FROM issues WHERE key LIKE 'SO-%'`).Scan(&maxNum)
+	err = d.QueryRow(`SELECT MAX(CAST(REPLACE(key, RTRIM(key, '0123456789'), '') AS INTEGER)) FROM issues`).Scan(&maxNum)
 	if err != nil {
 		return "", err
 	}
@@ -509,7 +518,7 @@ func (d *DB) NextIssueKey() (string, error) {
 	if maxNum.Valid {
 		next = int(maxNum.Int64) + 1
 	}
-	return fmt.Sprintf("SO-%d", next), nil
+	return fmt.Sprintf("%s-%d", prefix, next), nil
 }
 
 // --- Runs ---
