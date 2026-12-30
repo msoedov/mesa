@@ -908,11 +908,18 @@ func (u *UI) AgentDetail(w http.ResponseWriter, r *http.Request) {
 		budget = &models.BudgetPolicy{}
 	}
 	agents, _ := u.db.ListAgents()
+	managerName := ""
+	if agent.ReportsTo != nil {
+		if manager, err := u.db.GetAgent(*agent.ReportsTo); err == nil {
+			managerName = manager.Name
+		}
+	}
 
 	u.render(w, "agent_detail", map[string]any{
 		"Budget":          budget,
 		"Agents":          agents,
 		"Agent":           agent,
+		"ManagerName":     managerName,
 		"Runs":            runs,
 		"Issues":          issues,
 		"AvailableIssues": availableIssues,
@@ -968,6 +975,20 @@ func (u *UI) updateAgentUI(w http.ResponseWriter, r *http.Request, slug string) 
 			}
 		}
 		agent.ReviewAgentID = ptrStrOrNil(id)
+	}
+	if r.Form.Has("reports_to") {
+		id := r.FormValue("reports_to")
+		if id == agent.ID {
+			http.Error(w, "an agent cannot report to itself", http.StatusBadRequest)
+			return
+		}
+		if id != "" {
+			if _, err := u.db.GetAgent(id); err != nil {
+				http.Error(w, "manager not found", http.StatusBadRequest)
+				return
+			}
+		}
+		agent.ReportsTo = ptrStrOrNil(id)
 	}
 	if !models.IsValidModelForRunner(agent.Runner, agent.Model) {
 		http.Error(w, fmt.Sprintf("invalid model %q for runner %q", agent.Model, agent.Runner), http.StatusBadRequest)
