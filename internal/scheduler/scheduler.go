@@ -43,6 +43,7 @@ type Scheduler struct {
 	port           int
 	mu             sync.Mutex
 	worktreeMu     sync.Mutex
+	worktreeLocks  map[string]*sync.Mutex        // root issue key -> lock held by its running agent
 	running        map[string]context.CancelFunc // runID -> cancel
 	wg             sync.WaitGroup
 	stopped        bool
@@ -265,7 +266,8 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		return ""
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(agent.TimeoutSec)*time.Second)
+	// Cancel-only here: the run's timeout starts once it holds its worktree lock.
+	ctx, cancel := context.WithCancel(context.Background())
 
 	s.mu.Lock()
 	s.running[runID] = cancel
@@ -298,7 +300,6 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		}
 		slog.Info("scheduler: spawning agent", logAttrs...)
 
-		startTime := time.Now()
 		var stdout string
 		var err error
 		diffBase := "HEAD"
@@ -309,6 +310,21 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 			runner = "claude_code"
 		}
 		slog.Debug("scheduler: executing runner", "runner", runner, "run_id", runID)
+
+		// Runs that share a top-level issue's worktree are serialized, so one run's
+		// edits and diff never include a sibling's. Held until the diff is captured.
+		if issueKey != "" && runner != models.RunnerNoop && runner != models.RunnerDryRun {
+			lockKey := issueKey
+			if root, rerr := s.rootIssue(issueKey); rerr == nil {
+				lockKey = root.Key
+			}
+			defer s.lockWorktree(lockKey)()
+		}
+
+		// The timeout covers only the run itself, not the wait for the lock above.
+		ctx, stopTimeout := context.WithTimeout(ctx, time.Duration(agent.TimeoutSec)*time.Second)
+		defer stopTimeout()
+		startTime := time.Now()
 
 		// Pre-flight: verify the required CLI binary is on PATH before executing.
 		if binErr := CheckRunnerBinary(runner); binErr != nil {
