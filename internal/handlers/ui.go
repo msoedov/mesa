@@ -1679,6 +1679,9 @@ func (u *UI) Settings(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// issuePrefixRe keeps issue keys usable as one path segment of /issues/{key}.
+var issuePrefixRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
 func (u *UI) saveSettings(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	section := r.FormValue("section")
@@ -1706,6 +1709,10 @@ func (u *UI) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if prefix := strings.TrimSpace(r.FormValue("issue_prefix")); prefix != "" && !issuePrefixRe.MatchString(prefix) {
+		http.Redirect(w, r, "/settings?error=Issue+prefix+can+only+contain+letters,+digits,+hyphens+and+underscores", http.StatusSeeOther)
+		return
+	}
 	for _, k := range keys {
 		if err := u.db.SetSetting(k, r.FormValue(k)); err != nil {
 			http.Redirect(w, r, "/settings?error=Failed+to+save+settings", http.StatusSeeOther)

@@ -203,6 +203,7 @@ func TestRunMigrationsMovesCodexAgentsOffRetiredModels(t *testing.T) {
 	stmts := []string{
 		`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
 		`CREATE TABLE agents (id TEXT PRIMARY KEY, runner TEXT NOT NULL, model TEXT NOT NULL)`,
+		`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
 	}
 	for i := 1; i <= 29; i++ {
 		stmts = append(stmts, `INSERT INTO schema_migrations (version) VALUES (`+strconv.Itoa(i)+`)`)
@@ -233,6 +234,24 @@ func TestRunMigrationsMovesCodexAgentsOffRetiredModels(t *testing.T) {
 				t.Fatalf("model = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRunMigrationsMovesDefaultIssuePrefixToSO(t *testing.T) {
+	for saved, want := range map[string]string{"ME": "SO", "PRJ": "PRJ", "": ""} {
+		d := testDB(t)
+		if err := d.SetSetting("issue_prefix", saved); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Exec("DELETE FROM schema_migrations WHERE version = 31"); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.RunMigrations(); err != nil {
+			t.Fatalf("run migrations: %v", err)
+		}
+		if got, err := d.GetSetting("issue_prefix"); err != nil || got != want {
+			t.Errorf("saved %q: got %q, %v, want %q", saved, got, err, want)
+		}
 	}
 }
 
@@ -1406,8 +1425,8 @@ func TestSettings(t *testing.T) {
 		if err != nil {
 			t.Fatalf("get issue_prefix: %v", err)
 		}
-		if val != "ME" {
-			t.Errorf("issue_prefix = %q, want %q", val, "ME")
+		if val != "SO" {
+			t.Errorf("issue_prefix = %q, want %q", val, "SO")
 		}
 	})
 

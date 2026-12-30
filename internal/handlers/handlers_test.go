@@ -986,6 +986,46 @@ func TestSettingsPOST_Instance(t *testing.T) {
 	}
 }
 
+func TestSettingsPOST_IssuePrefix(t *testing.T) {
+	tests := []struct {
+		name, prefix string
+		ok           bool
+	}{
+		{"letters", "PRJ", true},
+		{"hyphen and digit", "V2-WEB", true},
+		{"empty", "", true},
+		{"slash", "A/B", false},
+		{"space", "A B", false},
+		{"question mark", "A?", false},
+		{"dots", "..", false},
+		{"percent", "A%2F", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := testDB(t)
+			ui := testUI(t, d)
+			form := url.Values{"section": {"instance"}, "instance_name": {"New name"}, "issue_prefix": {tt.prefix}}
+			req := httptest.NewRequest("POST", "/settings", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			ui.Settings(w, req)
+
+			wantName, wantPrefix := "New name", tt.prefix
+			if !tt.ok {
+				wantName, wantPrefix = "", "SO"
+			}
+			if loc := w.Header().Get("Location"); strings.Contains(loc, "error=") == tt.ok {
+				t.Errorf("redirect = %q, want accepted = %v", loc, tt.ok)
+			}
+			name, _ := d.GetSetting("instance_name")
+			prefix, _ := d.GetSetting("issue_prefix")
+			if name != wantName || prefix != wantPrefix {
+				t.Errorf("saved %q and %q, want %q and %q", name, prefix, wantName, wantPrefix)
+			}
+		})
+	}
+}
+
 func TestSettingsPOST_Telegram(t *testing.T) {
 	d := testDB(t)
 	ui := testUI(t, d)
