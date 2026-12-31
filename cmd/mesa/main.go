@@ -17,6 +17,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"log/slog"
 
@@ -60,6 +61,7 @@ func main() {
 
 	defaultModel := envOr("MODEL", "claude")
 
+	var codexModel, codexEffort string
 	var templateProvided, modelProvided bool
 
 	verbosity := 0
@@ -67,14 +69,16 @@ func main() {
 	dashboardAuth := false
 	externalAPIKey := ""
 
-	// CLI: mesa [-t <template>] [-m <model>] [-v|-vv|-vvv] [--auth] [--api-key <key>] [doctor|wiki-search] [port]
+	// CLI: mesa [-t <template>] [-m <runner>] [--codex-model <id>] [--codex-effort <level>] [-v|-vv|-vvv] [--auth] [--api-key <key>] [doctor|wiki-search] [port]
 	args := os.Args[1:]
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "-h" || arg == "--help" {
-			fmt.Println("Usage: mesa [-t <template>] [-m <model>] [-v|-vv|-vvv] [--auth] [--api-key <key>] [doctor|wiki-search|worktrees] [port]")
+			fmt.Println("Usage: mesa [-t <template>] [-m <runner>] [--codex-model <id>] [--codex-effort <level>] [-v|-vv|-vvv] [--auth] [--api-key <key>] [doctor|wiki-search|worktrees] [port]")
 			fmt.Println("  -t, --template  Team template: startup, dev-team, enterprise, saas, agency, smm, media (default: startup)")
 			fmt.Println("  -m, --model     Default agent runner: claude, gemini, codex, opencode (default: claude)")
+			fmt.Println("  --codex-model   Session model for Codex tasks (default: keep agent model)")
+			fmt.Println("  --codex-effort  Reasoning effort supported by that Codex model, e.g. low")
 			fmt.Println("  -v              Verbosity: -v info, -vv debug, -vvv debug+cmd")
 			fmt.Println("  --auth          Enable dashboard authentication with auto-generated token")
 			fmt.Println("  --api-key       Static API key for external access (non-expiring, not agent-scoped)")
@@ -116,6 +120,18 @@ func main() {
 			i++
 			defaultModel = args[i]
 			modelProvided = true
+		} else if arg == "--codex-model" || arg == "--codex-effort" {
+			if i+1 >= len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "-") ||
+				strings.IndexFunc(args[i+1], unicode.IsSpace) >= 0 {
+				fmt.Fprintf(os.Stderr, "error: %s requires a single value\n", arg)
+				os.Exit(1)
+			}
+			i++
+			if arg == "--codex-model" {
+				codexModel = args[i]
+			} else {
+				codexEffort = args[i]
+			}
 		} else if arg == "--auth" {
 			dashboardAuth = true
 		} else if arg == "--api-key" {
@@ -167,6 +183,7 @@ func main() {
 		portInt = p
 	}
 	sched := scheduler.New(database, portInt)
+	sched.SetCodexOptions(codexModel, codexEffort)
 
 	for _, bs := range scheduler.CheckBinaries() {
 		if !bs.Found {
