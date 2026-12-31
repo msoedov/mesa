@@ -157,7 +157,10 @@ func TestCaptureGitDiffCapsUntrackedOutput(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "large.txt"), []byte(strings.Repeat("added line\n", 12000)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	diff := captureGitDiff(repo, "HEAD", nil)
+	diff, complete := inspectGitDiff(repo, "HEAD", nil)
+	if complete {
+		t.Fatal("a truncated diff cannot be used as a complete progress snapshot")
+	}
 	const marker = "\n... (truncated at 100KB)"
 	if len(diff) != 100*1024+len(marker) || !strings.HasSuffix(diff, marker) {
 		t.Errorf("diff length = %d, missing expected 100KB truncated diff", len(diff))

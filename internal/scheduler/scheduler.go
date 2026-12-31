@@ -326,6 +326,14 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		} else {
 			preexisting = untrackedFiles(agent.WorkingDir)
 		}
+		var initial taskProgress
+		var initialDiff string
+		var observed bool
+		if err == nil && mode == "task" && issueKey != "" && runner != models.RunnerNoop && runner != models.RunnerDryRun {
+			if initial, observed = s.taskProgress(issueKey, agent.ID); observed {
+				initialDiff, observed = inspectGitDiff(agent.WorkingDir, diffBase, preexisting)
+			}
+		}
 		if err == nil {
 			switch runner {
 			case "codex":
@@ -397,7 +405,16 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		}
 
 		// Capture git diff
-		diff := captureGitDiff(agent.WorkingDir, diffBase, preexisting)
+		diff, completeDiff := inspectGitDiff(agent.WorkingDir, diffBase, preexisting)
+		stalled := false
+		if observed && completeDiff && status == models.RunStatusCompleted && initialDiff == diff {
+			current, ok := s.taskProgress(issueKey, agent.ID)
+			stalled = ok && current == initial
+			if stalled {
+				status = models.RunStatusFailed
+				tokens.FailureReason = "no progress: no new worktree change, issue comment, or status change"
+			}
+		}
 
 		completedAt := time.Now()
 		completedRun := models.Run{
@@ -410,6 +427,15 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 		}
 		if err := s.db.CompleteRun(runID, status, stdout, diff, completedRun); err != nil {
 			slog.Error("scheduler: failed to complete run", "run_id", runID, "error", err)
+		} else if stalled {
+			// Surface the run on the issue rather than automatically spending more budget.
+			note := fmt.Sprintf("Run %s by %s finished without a new file change, comment, or status update. Check the run output before retrying.", runID, agent.Name)
+			if err := s.db.CreateComment(&models.Comment{IssueKey: issueKey, Author: "Scheduler", Body: note}); err != nil {
+				slog.Error("scheduler: failed to flag stalled run", "run_id", runID, "error", err)
+			} else if s.onComment != nil {
+				s.onComment(issueKey, "Scheduler", note)
+			}
+			s.logActivity("run_stalled", "issue", issueKey, &agent.ID, note)
 		}
 
 		// Record cost event
@@ -1432,21 +1458,44 @@ func untrackedFiles(workingDir string) map[string]bool {
 	return files
 }
 
+// taskProgress tracks only work on a still-open issue assigned to this worker.
+// Comments by other agents or the board aren't evidence of progress by this run.
+type taskProgress struct {
+	status   string
+	comments int
+}
+
+func (s *Scheduler) taskProgress(key, agentID string) (taskProgress, bool) {
+	var p taskProgress
+	err := s.db.QueryRow(`SELECT status, (SELECT COUNT(*) FROM comments WHERE issue_key=? AND agent_id=?)
+		FROM issues WHERE key=? AND assignee_agent_id=? AND status IN (?, ?)`,
+		key, agentID, key, agentID, models.StatusTodo, models.StatusInProgress).Scan(&p.status, &p.comments)
+	return p, err == nil
+}
+
 func captureGitDiff(workingDir, base string, skip map[string]bool) string {
+	diff, _ := inspectGitDiff(workingDir, base, skip)
+	return diff
+}
+
+// The second result distinguishes a complete snapshot from a best-effort display
+// diff. Missing or truncated data is not evidence that no new work was done.
+func inspectGitDiff(workingDir, base string, skip map[string]bool) (string, bool) {
 	const maxDiffBytes = 100 * 1024
 
 	root, err := git(workingDir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return ""
+		return "", false
 	}
 	tracked := exec.Command("git", "diff", base, "--")
 	tracked.Dir = root
 	tracked.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 	diff, err := readDiff(tracked, maxDiffBytes+1)
 	if err != nil {
-		return ""
+		return "", false
 	}
 
+	complete := true
 	if len(diff) <= maxDiffBytes {
 		untracked := exec.Command("git", "ls-files", "--others", "--exclude-standard", "-z")
 		untracked.Dir = root
@@ -1466,18 +1515,22 @@ func captureGitDiff(workingDir, base string, skip map[string]bool) string {
 				var exitErr *exec.ExitError
 				if err == nil || (errors.As(err, &exitErr) && exitErr.ExitCode() == 1) {
 					diff = append(diff, patch...)
+				} else {
+					complete = false
 				}
 				if len(diff) > maxDiffBytes {
 					break
 				}
 			}
+		} else {
+			complete = false
 		}
 	}
 
 	if len(diff) > maxDiffBytes {
-		return string(diff[:maxDiffBytes]) + "\n... (truncated at 100KB)"
+		return string(diff[:maxDiffBytes]) + "\n... (truncated at 100KB)", false
 	}
-	return string(diff)
+	return string(diff), complete
 }
 
 // readDiff reads one byte past the cap so the caller can distinguish exact
