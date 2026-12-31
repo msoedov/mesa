@@ -187,7 +187,7 @@ A **Workbook** (represented in the system as a `WorkBlock`) is a **milestone or 
 
 **Work blocks** -- Sprint-like coordination. Group issues, set goals, lifecycle (proposed -> active -> ready -> shipped). Telegram bot for mobile approvals.
 
-**Execution** -- Event-driven dispatch + heartbeat fallback. Git worktree isolation per top-level issue. Stdout capture, diff tracking, run history.
+**Execution** -- Event-driven dispatch + heartbeat fallback. Git worktree isolation per top-level issue. Stdout capture, diff tracking, run history. If a worker exits successfully but leaves its assigned open issue's worktree, comments, and status unchanged, Mesa marks the run failed and posts a note on the issue for review. It does not automatically spend the budget on another attempt.
 
 **Recursive governance** -- The CEO agent reviews completed work, delegates follow-ups, and proposes policy changes. An auditor agent reviews performance across runs, identifies failure patterns, and patches agent archetypes. Agents govern other agents -- the system improves itself without human intervention. Humans approve structural changes (archetype patches, budget adjustments) but don't need to diagnose problems or write fixes.
 
