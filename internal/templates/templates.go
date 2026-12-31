@@ -76,6 +76,7 @@ func Parse() (*template.Template, error) {
 }
 
 var funcMap = template.FuncMap{
+	"runnerModels":   func() map[string][]string { return models.RunnerModels },
 	"timeAgo":        timeAgo,
 	"statusColor":    statusColor,
 	"statusIcon":     statusIcon,
