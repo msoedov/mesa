@@ -47,6 +47,7 @@
     (function(){var t=localStorage.getItem('so-theme')||'dark';if(t==='dark')document.documentElement.classList.add('dark');})();
     </script>
     <script>
+    const runnerModels = {{runnerModels}};
     function updateModels(runnerSelectId, modelSelectId) {
         const runnerEl = document.getElementById(runnerSelectId);
         if (!runnerEl) return;
@@ -65,51 +66,13 @@
             modelSelect.appendChild(defaultOpt);
         }
 
-        let models = [];
-        if (runner === 'claude_code') {
-
-            models = [
-                {val: 'sonnet', label: 'Sonnet'},
-                {val: 'opus', label: 'Opus'},
-                {val: 'haiku', label: 'Haiku'},
-                {val: 'fable', label: 'Fable'}
-            ];
-        } else if (runner === 'codex') {
-            models = [
-                {val: 'gpt-6.1-sol', label: 'GPT-6.1 Sol'},
-                {val: 'gpt-6-astra', label: 'GPT-6 Astra'},
-                {val: 'gpt-6.1-terra', label: 'GPT-6.1 Terra'},
-                {val: 'gpt-6-luna', label: 'GPT-6 Luna'},
-                {val: 'default', label: 'Default (Codex config)'}
-            ];
-        } else if (runner === 'gemini') {
-            models = [
-                {val: 'default', label: 'Default'},
-                {val: 'gemini-3.1-pro', label: 'Gemini 3.1 Pro'},
-                {val: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite'},
-                {val: 'gemini-3.1-flash-live', label: 'Gemini 3.1 Flash-Live'},
-                {val: 'gemini-3-deep-think', label: 'Gemini 3 Deep Think'},
-                {val: 'gemini-3-flash', label: 'Gemini 3 Flash'},
-                {val: 'gemini-3-flash-preview', label: 'Gemini 3 Flash (Preview)'},
-                {val: 'gemini-3-pro', label: 'Gemini 3 Pro'},
-                {val: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash'},
-                {val: 'gemini-2.0-flash-lite', label: 'Gemini 2.0 Flash Lite'},
-                {val: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro'},
-                {val: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash'}
-            ];
-        } else if (runner === 'copilot') {
-            models = [
-                {val: 'claude-sonnet-4.6', label: 'Claude Sonnet 4.6'},
-                {val: 'claude-opus-4.6', label: 'Claude Opus 4.6'},
-                {val: 'claude-haiku-4.5', label: 'Claude Haiku 4.5'},
-                {val: 'gpt-5.4', label: 'GPT-5.4'},
-                {val: 'gpt-5.1', label: 'GPT-5.1'},
-                {val: 'gpt-5-mini', label: 'GPT-5 Mini'},
-                {val: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro'}
-            ];
-        } else if (runner === 'dry_run') {
-            models = [{val: 'dry_run', label: 'Dry Run'}];
-        } else if (runner === 'opencode') {
+        let models = (runnerModels[runner] || []).map(model => ({
+            val: model,
+            label: model === 'default' && runner === 'codex' ? 'Default (Codex config)' :
+                model === 'default' ? 'Default' :
+                model === 'dry_run' ? 'Dry Run' : model
+        }));
+        if (runner === 'opencode') {
             models = [{val: '', label: 'OpenCode default'}];
             if (currentModel && modelSelect.dataset.runner === 'opencode') {
                 models.push({val: currentModel, label: currentModel});
@@ -121,11 +84,13 @@
             }).catch(err => console.warn('OpenCode model discovery failed', err));
         }
 
+        const selectedModel = models.some(m => m.val === currentModel) ? currentModel :
+            !defaultLabel && runner === 'claude_code' ? 'sonnet' : undefined;
         models.forEach(m => {
             const opt = document.createElement('option');
             opt.value = m.val;
             opt.textContent = m.label;
-            if (m.val === currentModel) opt.selected = true;
+            if (m.val === selectedModel) opt.selected = true;
             modelSelect.appendChild(opt);
         });
     }
