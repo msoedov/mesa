@@ -49,6 +49,8 @@ type Scheduler struct {
 	paused         bool
 	runnerOverride string // if set, override all agents' runner for this session
 	modelOverride  string // if set, override all agents' model for this session
+	codexModel     string // Codex-only session options; saved agent profiles are not modified
+	codexEffort    string
 	onRunStart     func(run *models.Run)
 	onRunComplete  func(run *models.Run)
 	onComment      func(issueKey, author, body string)
@@ -102,6 +104,12 @@ func (s *Scheduler) wakeReviewerAfterRun(agentID, issueKey, mode string) {
 func (s *Scheduler) SetOverrideModel(runner, model string) {
 	s.runnerOverride = runner
 	s.modelOverride = model
+}
+
+// SetCodexOptions sets process-local defaults before the scheduler starts.
+func (s *Scheduler) SetCodexOptions(model, effort string) {
+	s.codexModel = model
+	s.codexEffort = effort
 }
 
 func (s *Scheduler) SetOnRunStart(fn func(run *models.Run)) {
@@ -230,6 +238,9 @@ func (s *Scheduler) spawnAgent(agent *models.Agent, issueKey, mode, prompt strin
 	if s.runnerOverride != "" && s.runnerOverride != agent.Runner {
 		agent.Runner = s.runnerOverride
 		agent.Model = s.modelOverride
+	}
+	if agent.Runner == models.RunnerCodex && s.codexModel != "" {
+		agent.Model = s.codexModel
 	}
 	if model := s.requestedModel(issueKey, agent.Runner); model != "" {
 		agent.Model = model
@@ -551,8 +562,16 @@ func (s *Scheduler) execCodex(ctx context.Context, agent *models.Agent, apiKey, 
 		"-c", `approval_policy="never"`,
 		"--json",
 	}
+	effort := s.codexEffort
 	if agent.Model != "" && agent.Model != "default" {
-		args = append(args, "--model", agent.Model, "-c", `model_reasoning_effort="medium"`)
+		args = append(args, "--model", agent.Model)
+		if effort == "" {
+			effort = "medium"
+		}
+	}
+	if effort != "" {
+		quoted, _ := json.Marshal(effort)
+		args = append(args, "-c", "model_reasoning_effort="+string(quoted))
 	}
 	if data, err := archetypes.Read(agent.ArchetypeSlug); err == nil {
 		quoted, _ := json.Marshal(string(data)) // JSON strings are valid TOML strings

@@ -254,6 +254,9 @@ make build && ./mesa
 # Team template and default runner
 ./mesa -t saas -m codex
 
+# Try Codex tasks with a specific model and lower reasoning effort
+./mesa -m codex --codex-model gpt-6-luna --codex-effort low
+
 # Custom port
 ./mesa 9090
 
@@ -286,6 +289,8 @@ Flags are checked at startup and gate the initialization of each subsystem. A fl
 ## Runners
 
 Mesa harnesses existing agent CLIs instead of calling models itself. Each agent is assigned a runner that controls which CLI executes its prompts. Set the runner and model per-agent in the dashboard. To pick a model for one task, write `use model <name>` in the issue (for example `use model luna`); its sub-issues follow it.
+
+`--codex-model` and `--codex-effort` apply only to Codex task and heartbeat runs in the current session, including agents already in the database. They do not change saved profiles or choose the runner themselves. A valid `use model` request on an issue still takes priority over the session model. Use an effort supported by your chosen Codex model. Without an effort override, named models retain `medium`; `--codex-model default` leaves the model selection to the Codex CLI.
 
 Mesa listens on `127.0.0.1` only. Set `HOST=0.0.0.0` to reach it from other machines, and turn on `--auth` if you do.
 

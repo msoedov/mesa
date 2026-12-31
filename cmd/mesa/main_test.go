@@ -171,3 +171,35 @@ func TestProjectDatabaseCommands(t *testing.T) {
 		})
 	}
 }
+
+func TestCodexStartupFlags(t *testing.T) {
+	if os.Getenv("MESA_TEST_CODEX_FLAGS") == "1" {
+		os.Args = append([]string{"mesa"}, os.Args[3:]...)
+		main()
+		return
+	}
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		good    bool
+		message string
+	}{
+		{"both", []string{"--codex-model", "gpt-6-luna", "--codex-effort", "low"}, true, "--codex-effort"},
+		{"empty model", []string{"--codex-model", ""}, false, "--codex-model"},
+		{"missing effort", []string{"--codex-effort"}, false, "--codex-effort"},
+		{"multiple words", []string{"--codex-effort", "two words"}, false, "--codex-effort"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// --help exits without starting a server even if a future parser ignores the flags.
+			args := append([]string{"-test.run=^TestCodexStartupFlags$", "--"}, tc.args...)
+			cmd := exec.CommandContext(t.Context(), os.Args[0], append(args, "--help")...)
+			dir := t.TempDir()
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "MESA_TEST_CODEX_FLAGS=1", "DB="+filepath.Join(dir, "test.db"))
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != tc.good || !strings.Contains(string(out), tc.message) {
+				t.Errorf("got %v: %s", err, out)
+			}
+		})
+	}
+}
